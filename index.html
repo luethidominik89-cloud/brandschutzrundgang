@@ -370,6 +370,10 @@ label.check input{width:24px;height:24px;flex:none}
 #undobar .undo{border:0;background:#0b6e77;color:#fff;font:700 .95rem inherit;padding:10px 12px;border-radius:6px;cursor:pointer;min-height:44px;white-space:nowrap}
 #undobar .zu{border:0;background:none;color:var(--ground);font-size:1.3rem;min-width:40px;min-height:44px;cursor:pointer}
 
+.gebrow{display:flex;align-items:stretch}
+.gebrow .item{flex:1;min-width:0}
+.gebrow .xdel{flex:none;width:52px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--crit);font-size:1.5rem;cursor:pointer}
+
 </style>
 </head>
 <body>
@@ -473,7 +477,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v7";
+var APP_V="bsr-v8";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -592,10 +596,10 @@ function vHome(m){var R=rgAktiv(),st=stats();head("Brandschutz-Rundgang",(SET.ar
   else{var tot=0,done=0;R.geb.forEach(function(g){var gb=geb(g);if(!gb)return;gb.sto.forEach(function(s){tot++;if(R.begangen[key(g,s)])done++})});
     h+='<div class="card"><div class="rghead"><div><div class="eyebrow">Laufender Rundgang</div><h2 class="h2b">'+fDate(R.datum)+'</h2></div><div class="mono">'+done+' / '+tot+' Stockwerke</div></div><div class="progress"><div class="bar"><i style="width:'+(tot?Math.round(done/tot*100):0)+'%"></i></div></div></div>';
     h+='<div class="list">'+R.geb.map(function(g){var gb=geb(g);if(!gb)return "";var d=0;gb.sto.forEach(function(s){if(R.begangen[key(g,s)])d++});var o=offene(function(x){return x.geb===g}).length;
-      return '<button class="item" data-go="geb" data-g="'+esc(g)+'"><div class="gnr">'+esc(g)+'</div><div class="t"><b>Gebäude '+esc(g)+'</b><span>'+d+' von '+gb.sto.length+' Stockwerken kontrolliert</span></div>'+(o?'<span class="dot gelb">'+o+'</span>':'')+(d===gb.sto.length?'<span class="okh">✓</span>':'')+'<span class="chev">›</span></button>'}).join("")+'</div>';
+      return '<div class="gebrow"><button class="item" data-go="geb" data-g="'+esc(g)+'"><div class="gnr">'+esc(g)+'</div><div class="t"><b>Gebäude '+esc(g)+'</b><span>'+d+' von '+gb.sto.length+' Stockwerken kontrolliert</span></div>'+(o?'<span class="dot gelb">'+o+'</span>':'')+(d===gb.sto.length?'<span class="okh">✓</span>':'')+'<span class="chev">›</span></button><button class="xdel" data-act="gebRaus" data-g="'+esc(g)+'" aria-label="Gebäude '+esc(g)+' aus dem Rundgang entfernen">×</button></div>'}).join("")+'</div>';
     h+='<button class="btn" data-act="gebDazu">+ Weiteres Gebäude in diesen Rundgang</button>';
     h+='<button class="btn pri big" data-go="rp">Rundgang abschliessen und Berichte senden ›</button>';
-    h+='<button class="btn del" data-act="rgDel">Rundgang löschen</button>'}
+  }
   m.innerHTML=h}
 function vGebWahl(m){var R=rgAktiv();head(R?"Gebäude hinzufügen":"Neuer Rundgang","Welche Gebäude kontrollierst du heute?",true);
   var sel=V.sel||[];var list=D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)});
@@ -700,7 +704,6 @@ function vBerichte(m){var R=rgAktiv()||rgLetzter();head("Berichte","Pro Gebäude
   if(D.versandOffen)h+='<div class="warnbox">Berichte warten auf den Versand (kein Netz oder Anmeldung nötig).</div>';
   h+='<button class="btn pri big" data-act="pdfAlle">Berichte erstellen und senden ›</button>';
   if(!R.ende)h+='<button class="btn" data-act="rgEnde">Rundgang abschliessen</button>';
-  if(!R.ende)h+='<button class="btn del" data-act="rgDel">Rundgang löschen</button>';
   h+='<div class="card"><h2>Einzelbericht für ein Gebäude</h2><p class="hint">Aktueller Stand eines Gebäudes, auch ohne Rundgang (z. B. für den Kunden).</p><select id="egeb">'+D.gebaeude.map(function(x){return x.nr}).sort(natSort).map(function(x){return '<option>'+esc(x)+'</option>'}).join("")+'</select><button class="btn" data-act="pdfEinzel">PDF erstellen</button></div>';
   m.innerHTML=h}
 var PDFS=[];
@@ -736,19 +739,24 @@ function vOrte(m){head("Gelernte Standorte","",true);var ks=Object.keys(D.orte).
   m.innerHTML=ks.map(function(k){var p=k.split("|");return '<div class="sect">Gebäude '+esc(p[0])+' · '+esc(p[1])+'</div><div class="list">'+D.orte[k].slice().sort(natSort).map(function(o){return '<div class="item"><div class="t"><b>'+esc(o)+'</b></div><button class="qio" data-act="ortUm" data-k="'+esc(k)+'" data-v="'+esc(o)+'">Umbenennen</button><button class="qio del" data-act="ortDel" data-k="'+esc(k)+'" data-v="'+esc(o)+'">×</button></div>'}).join("")+'</div>'}).join("")||'<p class="hint ctr">Noch keine Standorte.</p>'}
 
 /* ---------- Rundgang löschen (mit Rückgängig) ---------- */
-function rundgangLoeschen(){var R=rgAktiv();if(!R||R.ende)return; /* abgeschlossene Rundgänge sind nie löschbar */
-  var neu=D.maengel.filter(function(m){return m.rg===R.id}),beh=D.maengel.filter(function(m){return m.status==="behoben"&&m.behobenRg===R.id&&m.rg!==R.id});
-  var t="Laufenden Rundgang vom "+fDate(R.datum)+" löschen?\n\nDer Rundgang mit allen Kontrollen (Stockwerke, «Noch vorhanden») wird verworfen.";
-  if(neu.length)t+="\n• "+neu.length+(neu.length===1?" in diesem Rundgang erfasster Mangel wird":" in diesem Rundgang erfasste Mängel werden")+" ebenfalls gelöscht.";
+function gebAusRundgang(g){var R=rgAktiv();if(!R||R.ende||R.geb.indexOf(g)<0)return; /* nur im laufenden Rundgang, abgeschlossene nie */
+  var neu=D.maengel.filter(function(m){return m.geb===g&&m.rg===R.id}),beh=D.maengel.filter(function(m){return m.geb===g&&m.status==="behoben"&&m.behobenRg===R.id&&m.rg!==R.id});
+  var letztes=R.geb.length===1;
+  var t="Gebäude "+g+" aus dem laufenden Rundgang entfernen?\n\nDie Kontrollen in diesem Gebäude (Stockwerke, «Noch vorhanden») werden verworfen.";
+  if(neu.length)t+="\n• "+neu.length+(neu.length===1?" hier neu erfasster Mangel wird":" hier neu erfasste Mängel werden")+" gelöscht.";
   if(beh.length)t+="\n• "+beh.length+(beh.length===1?" als behoben markierter Mangel wird":" als behoben markierte Mängel werden")+" wieder auf «offen» gesetzt.";
+  if(letztes)t+="\n• Es ist das einzige Gebäude – der Rundgang wird damit ganz gelöscht.";
   t+="\n\nDanach kannst du das noch 1 Minute lang rückgängig machen.";
   if(!confirm(t))return;
   var snap=JSON.stringify(D);
-  D.maengel=D.maengel.filter(function(m){return m.rg!==R.id});
+  D.maengel=D.maengel.filter(function(m){return !(m.geb===g&&m.rg===R.id)});
   beh.forEach(function(m){m.status="offen";delete m.behobenAm;delete m.behobenVon;delete m.behobenBem;delete m.behobenRg});
-  D.rundgaenge=D.rundgaenge.filter(function(r){return r!==R});if(D.versandOffen===R.id)delete D.versandOffen;
+  D.maengel.forEach(function(m){if(m.geb===g)delete R.checks[m.id]});
+  Object.keys(R.begangen).forEach(function(k){if(k.split("|")[0]===g)delete R.begangen[k]});
+  R.geb=R.geb.filter(function(x){return x!==g});
+  if(!R.geb.length){D.rundgaenge=D.rundgaenge.filter(function(r){return r!==R});if(D.versandOffen===R.id)delete D.versandOffen}
   save();go("home",{},true);
-  undoToast("Rundgang gelöscht",function(){D=JSON.parse(snap);save();go("home",{},true);toast("Rundgang wiederhergestellt");wake()})}
+  undoToast(letztes?"Rundgang gelöscht":"Gebäude "+g+" entfernt",function(){D=JSON.parse(snap);save();go("home",{},true);toast("Wiederhergestellt");wake()})}
 
 /* ---------- Klicks ---------- */
 var camZiel=null;
@@ -803,7 +811,7 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "ortChipDel":if(!x)break;var ck2=key(x.geb,x.sto),cv=b.getAttribute("data-v");if(!confirm("Standort «"+cv+"» aus der Auswahl löschen?"))break;
     var vorher=(D.orte[ck2]||[]).slice();D.orte[ck2]=vorher.filter(function(y){return y!==cv});if(!D.orte[ck2].length)V.ortEdit=false;save();render();
     undoToast("Standort gelöscht",function(){D.orte[ck2]=vorher;save();render();toast("Standort wiederhergestellt")});break;
-  case "rgDel":rundgangLoeschen();break;
+  case "gebRaus":gebAusRundgang(b.getAttribute("data-g"));break;
   case "ortUm":var nk=b.getAttribute("data-k"),ov=b.getAttribute("data-v"),nv=prompt("Neuer Name:",ov);if(nv&&nv.trim()&&nv.trim()!==ov){nv=nv.trim();D.orte[nk]=D.orte[nk].map(function(y){return y===ov?nv:y});D.maengel.forEach(function(y){if(key(y.geb,y.sto)===nk&&y.ort===ov)y.ort=nv});save();render()}break;
   case "ortDel":var dk=b.getAttribute("data-k"),dv=b.getAttribute("data-v");if(confirm("Standort «"+dv+"» aus der Auswahl löschen? Erfasste Mängel behalten ihren Standort.")){D.orte[dk]=D.orte[dk].filter(function(y){return y!==dv});save();render()}break;
   }});
