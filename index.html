@@ -355,6 +355,15 @@ label.check input{width:24px;height:24px;flex:none}
 .row{display:flex;gap:8px}.row>.btn{flex:1}
 .card .h2b{font:700 1.1rem var(--f-disp);text-transform:none;letter-spacing:0;color:var(--ink)}
 
+.cardkopf{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cardkopf h2{margin:0}
+.linkbtn{border:0;background:none;color:var(--accent);font-weight:700;font-size:.92rem;padding:8px 4px;cursor:pointer;min-height:44px}
+.chip.del{border-color:var(--crit);color:var(--crit);background:var(--crit-soft,#FBE7EA)}
+.chip.del b{margin-left:4px}
+.btn.del{color:var(--crit);border-color:var(--crit);background:transparent;margin-top:18px}
+#toast{display:flex;align-items:center;gap:14px}
+#toast .undo{border:0;background:none;color:#8FE0E5;font:700 .95rem inherit;text-decoration:underline;padding:6px 2px;cursor:pointer;min-height:40px}
+
 </style>
 </head>
 <body>
@@ -458,7 +467,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v4";
+var APP_V="bsr-v5";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -502,7 +511,9 @@ function pump(){if(writing||!dirty)return;writing=true;dirty=false;var c=JSON.pa
 function flushSave(){if(!writing&&!dirty)return Promise.resolve();return new Promise(function(r){waiters.push(r);pump()})}
 function saveSet(){try{localStorage.setItem("bsr_set",JSON.stringify(SET))}catch(e){}return dput("meta",{k:"set",v:SET}).catch(function(){})}
 function errBanner(t){var b=$("#err");b.textContent=t;b.hidden=!t}
-var toastT;function toast(t,ms){var e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){e.hidden=true},ms||2400)}
+var toastT,undoFn=null;function toast(t,ms){var e=$("#toast");undoFn=null;e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){e.hidden=true},ms||2400)}
+function undoToast(t,fn){var e=$("#toast");e.innerHTML='<span>'+esc(t)+'</span><button type="button" class="undo">Rückgängig</button>';e.hidden=false;undoFn=fn;clearTimeout(toastT);toastT=setTimeout(function(){e.hidden=true;undoFn=null},10000)}
+$("#toast").addEventListener("click",function(ev){if(!ev.target.closest(".undo")||!undoFn)return;var f=undoFn;undoFn=null;clearTimeout(toastT);$("#toast").hidden=true;f()})
 var wl=null;function wake(){try{if(navigator.wakeLock&&!wl)navigator.wakeLock.request("screen").then(function(x){wl=x;x.addEventListener("release",function(){wl=null})}).catch(function(){})}catch(e){}}
 
 /* ---------- Fotos ---------- */
@@ -572,7 +583,8 @@ function vHome(m){var R=rgAktiv(),st=stats();head("Brandschutz-Rundgang",(SET.ar
     h+='<div class="list">'+R.geb.map(function(g){var gb=geb(g);if(!gb)return "";var d=0;gb.sto.forEach(function(s){if(R.begangen[key(g,s)])d++});var o=offene(function(x){return x.geb===g}).length;
       return '<button class="item" data-go="geb" data-g="'+esc(g)+'"><div class="gnr">'+esc(g)+'</div><div class="t"><b>Gebäude '+esc(g)+'</b><span>'+d+' von '+gb.sto.length+' Stockwerken kontrolliert</span></div>'+(o?'<span class="dot gelb">'+o+'</span>':'')+(d===gb.sto.length?'<span class="okh">✓</span>':'')+'<span class="chev">›</span></button>'}).join("")+'</div>';
     h+='<button class="btn" data-act="gebDazu">+ Weiteres Gebäude in diesen Rundgang</button>';
-    h+='<button class="btn pri big" data-go="rp">Rundgang abschliessen und Berichte senden ›</button>'}
+    h+='<button class="btn pri big" data-go="rp">Rundgang abschliessen und Berichte senden ›</button>';
+    h+='<button class="btn del" data-act="rgDel">Rundgang löschen</button>'}
   m.innerHTML=h}
 function vGebWahl(m){var R=rgAktiv();head(R?"Gebäude hinzufügen":"Neuer Rundgang","Welche Gebäude kontrollierst du heute?",true);
   var sel=V.sel||[];var list=D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)});
@@ -605,7 +617,10 @@ function vSto(m){var R=rgAktiv(),g=V.g,s=V.s,k=key(g,s);head("Gebäude "+g+" · 
 /* ---------- Mangel erfassen / bearbeiten ---------- */
 function vErf(m){var x=mById(V.id);if(!x){go("home",{},true);return}head(x.neu?"Mangel erfassen":"Mangel "+mNr(x.nr),"Gebäude "+x.geb+" · "+x.sto,true);
   var orte=orteVon(x.geb,x.sto),kat=V.kat||(punkt(x.code)||{}).k||"";
-  var h='<div class="card"><h2>1. Wo genau?</h2><div class="chips">'+orte.map(function(o){return '<button class="chip'+(x.ort===o?" on":"")+'" data-act="ort" data-v="'+esc(o)+'">'+esc(o)+'</button>'}).join("")+'</div>'
+  var ed=!!V.ortEdit&&orte.length;
+  var h='<div class="card"><div class="cardkopf"><h2>1. Wo genau?</h2>'+(orte.length?'<button class="linkbtn" data-act="ortEdit">'+(ed?"Fertig":"Standorte bearbeiten")+'</button>':'')+'</div>'
+   +(ed?'<p class="hint">Tippe auf einen Standort, um ihn aus der Auswahl zu löschen. Erfasste Mängel behalten ihren Standort.</p>':'')
+   +'<div class="chips">'+orte.map(function(o){return ed?'<button class="chip del" data-act="ortChipDel" data-v="'+esc(o)+'">'+esc(o)+' <b aria-hidden="true">×</b></button>':'<button class="chip'+(x.ort===o?" on":"")+'" data-act="ort" data-v="'+esc(o)+'">'+esc(o)+'</button>'}).join("")+'</div>'
    +'<label class="f">'+(orte.length?"Anderer Standort":"Standort")+'<input type="text" id="ortNeu" placeholder="z. B. Treppenhaus Ost" value="'+(orte.indexOf(x.ort)<0?esc(x.ort||""):"")+'"></label><p class="hint">Neue Standorte merkt sich die App für dieses Stockwerk.</p></div>';
   h+='<div class="card"><h2>2. Was ist nicht in Ordnung?</h2><div class="katgrid">'+KAT.map(function(k){return '<button class="katk'+(kat===k.k?" on":"")+'" data-act="kat" data-k="'+k.k+'">'+esc(k.n)+'</button>'}).join("")+'</div>';
   if(kat){h+='<div class="plist">'+PUNKTE.filter(function(p){return p.k===kat}).map(function(p){return '<div class="pp'+(x.code===p.c?" on":"")+'"><button class="pt" data-act="punkt" data-c="'+p.c+'"><span class="radio"></span><span>'+esc(p.t)+'</span></button>'
@@ -708,6 +723,21 @@ function vGebVerw(m){head("Gebäude und Stockwerke","",true);
 function vOrte(m){head("Gelernte Standorte","",true);var ks=Object.keys(D.orte).filter(function(k){return D.orte[k].length}).sort(function(a,b){var x=a.split("|"),y=b.split("|");return natSort(x[0],y[0])||stoSort(x[1],y[1])});
   m.innerHTML=ks.map(function(k){var p=k.split("|");return '<div class="sect">Gebäude '+esc(p[0])+' · '+esc(p[1])+'</div><div class="list">'+D.orte[k].slice().sort(natSort).map(function(o){return '<div class="item"><div class="t"><b>'+esc(o)+'</b></div><button class="qio" data-act="ortUm" data-k="'+esc(k)+'" data-v="'+esc(o)+'">Umbenennen</button><button class="qio del" data-act="ortDel" data-k="'+esc(k)+'" data-v="'+esc(o)+'">×</button></div>'}).join("")+'</div>'}).join("")||'<p class="hint ctr">Noch keine Standorte.</p>'}
 
+/* ---------- Rundgang löschen (mit Rückgängig) ---------- */
+function rundgangLoeschen(){var R=rgAktiv();if(!R)return;
+  var neu=D.maengel.filter(function(m){return m.rg===R.id}),beh=D.maengel.filter(function(m){return m.status==="behoben"&&m.behobenRg===R.id&&m.rg!==R.id});
+  var t="Laufenden Rundgang vom "+fDate(R.datum)+" löschen?\n\nDer Fortschritt (kontrollierte Stockwerke, «Noch vorhanden») wird verworfen.";
+  if(neu.length)t+="\n• "+neu.length+(neu.length===1?" in diesem Rundgang erfasster Mangel wird":" in diesem Rundgang erfasste Mängel werden")+" ebenfalls gelöscht.";
+  if(beh.length)t+="\n• "+beh.length+(beh.length===1?" als behoben markierter Mangel wird":" als behoben markierte Mängel werden")+" wieder auf «offen» gesetzt.";
+  t+="\n\nDu kannst das danach noch kurz rückgängig machen.";
+  if(!confirm(t))return;
+  var snap=JSON.stringify(D);
+  D.maengel=D.maengel.filter(function(m){return m.rg!==R.id});
+  beh.forEach(function(m){m.status="offen";delete m.behobenAm;delete m.behobenVon;delete m.behobenBem;delete m.behobenRg});
+  D.rundgaenge=D.rundgaenge.filter(function(r){return r!==R});
+  save();go("home",{},true);
+  undoToast("Rundgang gelöscht",function(){D=JSON.parse(snap);save();go("home",{},true);toast("Rundgang wiederhergestellt");wake()})}
+
 /* ---------- Klicks ---------- */
 var camZiel=null;
 $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-act],[data-go]");if(!b)return;
@@ -757,6 +787,11 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "rgEnde":var R3=rgAktiv();if(R3&&confirm("Rundgang vom "+fDate(R3.datum)+" abschliessen?")){R3.ende=Date.now();save();toast("Rundgang abgeschlossen");go("home",{},true)}break;
   case "backup":sicherung();break;
   case "upd":updCheck(true);break;
+  case "ortEdit":V.ortEdit=!V.ortEdit;render();break;
+  case "ortChipDel":if(!x)break;var ck2=key(x.geb,x.sto),cv=b.getAttribute("data-v");if(!confirm("Standort «"+cv+"» aus der Auswahl löschen?"))break;
+    var vorher=(D.orte[ck2]||[]).slice();D.orte[ck2]=vorher.filter(function(y){return y!==cv});if(!D.orte[ck2].length)V.ortEdit=false;save();render();
+    undoToast("Standort gelöscht",function(){D.orte[ck2]=vorher;save();render();toast("Standort wiederhergestellt")});break;
+  case "rgDel":rundgangLoeschen();break;
   case "ortUm":var nk=b.getAttribute("data-k"),ov=b.getAttribute("data-v"),nv=prompt("Neuer Name:",ov);if(nv&&nv.trim()&&nv.trim()!==ov){nv=nv.trim();D.orte[nk]=D.orte[nk].map(function(y){return y===ov?nv:y});D.maengel.forEach(function(y){if(key(y.geb,y.sto)===nk&&y.ort===ov)y.ort=nv});save();render()}break;
   case "ortDel":var dk=b.getAttribute("data-k"),dv=b.getAttribute("data-v");if(confirm("Standort «"+dv+"» aus der Auswahl löschen? Erfasste Mängel behalten ihren Standort.")){D.orte[dk]=D.orte[dk].filter(function(y){return y!==dv});save();render()}break;
   }});
