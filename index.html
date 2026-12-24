@@ -482,7 +482,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v9";
+var APP_V="bsr-v10";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -765,24 +765,35 @@ function vMehr(m){head("Mehr","Einstellungen und Sicherung",false);var neu=D.upd
   $("#teamTa").addEventListener("change",function(){var t=[];this.value.split("\n").forEach(function(z){var a=z.split(/[,;]/).map(function(y){return y.trim()});if(a[0]&&a[1]&&/@/.test(a[1]))t.push([a[0],a[1],a[2]||""])});if(!t.length&&this.value.trim()){toast("Keine gültige Zeile (Name, E-Mail)");return}SET.team=t;saveSet();toast(t.length+" Personen gespeichert")});
   m.querySelectorAll("[data-set]").forEach(function(i){i.addEventListener("change",function(){var k=i.getAttribute("data-set");SET[k]=i.type==="checkbox"?i.checked:i.value.trim();saveSet();if(k==="gross")document.body.classList.toggle("gross",SET.gross)})})}
 function vGebVerw(m){head("Gebäude und Stockwerke","Stockwerk antippen = löschen",true);
-  m.innerHTML='<p class="hint">Löschen geht nur, wenn dort keine offenen Mängel mehr sind. Du kannst es 1 Minute lang rückgängig machen.</p>'
+  m.innerHTML='<p class="hint">Löschen geht nur, wenn dort keine offenen Mängel mehr sind. Gelöschtes kannst du unten 30 Tage lang zurückholen.</p>'
   +D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)}).map(function(g){var o=offene(function(x){return x.geb===g.nr}).length;
     return '<div class="card gv"><div class="cardkopf"><h2>Gebäude '+esc(g.nr)+(o?' <small class="hint">· '+o+' offen</small>':'')+'</h2><button class="linkbtn rot" data-act="gebDel" data-g="'+esc(g.nr)+'">Gebäude löschen</button></div>'
     +'<div class="chips">'+g.sto.slice().sort(stoSort).map(function(st){var n=offene(function(x){return x.geb===g.nr&&x.sto===st}).length;return '<button class="chip'+(n?" locked":" del")+'" data-act="stoDel" data-g="'+esc(g.nr)+'" data-s="'+esc(st)+'">'+esc(st)+(n?' · '+n+' offen':' <b aria-hidden="true">×</b>')+'</button>'}).join("")
     +'<button class="chip" data-act="stoDazu" data-g="'+esc(g.nr)+'">+ Stockwerk</button></div></div>'}).join("")
-  +'<button class="btn" data-act="gebNeu">+ Gebäude hinzufügen</button>'}
+  +'<button class="btn" data-act="gebNeu">+ Gebäude hinzufügen</button>'
+  +(function(){var k=korb();if(!k.length)return "";return '<div class="sect">Gelöscht – wiederherstellen (30 Tage)</div><div class="list">'+k.map(function(e){return '<div class="item"><div class="t"><b>'+(e.typ==="geb"?"Gebäude "+esc(e.g)+" ("+e.sto.length+" Stw.)":"Stockwerk "+esc(e.s)+" · Gebäude "+esc(e.g))+'</b><span>gelöscht '+fZeit(e.am)+(e.von?" · "+esc(e.von):"")+'</span></div><button class="qio" data-act="korbZurueck" data-id="'+e.id+'">Zurückholen</button></div>'}).join("")+'</div>'})()}
 function stoLoeschen(g,st){var gb=geb(g);if(!gb||gb.sto.indexOf(st)<0)return;
   var n=offene(function(x){return x.geb===g&&x.sto===st}).length;
   if(n){alert("Auf "+st+" in Gebäude "+g+" "+(n===1?"ist noch 1 offener Mangel":"sind noch "+n+" offene Mängel")+".\n\nLöschen geht erst, wenn sie behoben sind.");return}
   if(gb.sto.length===1){alert("Das ist das letzte Stockwerk von Gebäude "+g+".\n\nLösche stattdessen das ganze Gebäude.");return}
   if(!confirm("Stockwerk "+st+" in Gebäude "+g+" löschen?\n\nEs erscheint danach nicht mehr im Rundgang. Die gelernten Standorte dieses Stockwerks werden mitgelöscht."))return;
-  var snap=JSON.stringify(D),R=rgAktiv(),k=key(g,st);gb.sto=gb.sto.filter(function(y){return y!==st});delete D.orte[k];if(R&&R.begangen)delete R.begangen[k];
+  var snap=JSON.stringify(D),R=rgAktiv(),k=key(g,st),ok={};if(D.orte[k])ok[k]=D.orte[k];
+  inKorb({typ:"sto",g:g,s:st,orte:ok});gb.sto=gb.sto.filter(function(y){return y!==st});delete D.orte[k];if(R&&R.begangen)delete R.begangen[k];
   save();render();undoToast("Stockwerk "+st+" gelöscht",function(){D=JSON.parse(snap);save();render();toast("Wiederhergestellt")})}
+/* Papierkorb: gelöschte Gebäude/Stockwerke bleiben 30 Tage wiederherstellbar */
+function inKorb(e){e.id=uid();e.am=Date.now();e.von=SET.name||"";D.korb=(D.korb||[]).concat([e])}
+function korb(){var t=Date.now()-30*864e5;D.korb=(D.korb||[]).filter(function(e){return e.am>t});return D.korb.slice().sort(function(a,b){return b.am-a.am})}
+function ausKorb(id){var e=(D.korb||[]).filter(function(y){return y.id===id})[0];if(!e)return;
+  if(e.typ==="geb"){var b=geb(e.g);if(b){e.sto.forEach(function(st){if(b.sto.indexOf(st)<0)b.sto.push(st)})}else D.gebaeude.push({nr:e.g,sto:e.sto.slice()})}
+  else{var b2=geb(e.g);if(!b2){b2={nr:e.g,sto:[]};D.gebaeude.push(b2)}if(b2.sto.indexOf(e.s)<0)b2.sto.push(e.s)}
+  Object.keys(e.orte||{}).forEach(function(k){(e.orte[k]||[]).forEach(function(o){var p=k.split("|");lerneOrt(p[0],p[1],o)})});
+  D.korb=D.korb.filter(function(y){return y.id!==id});save();render();toast((e.typ==="geb"?"Gebäude "+e.g:"Stockwerk "+e.s+" in Gebäude "+e.g)+" wiederhergestellt",3500)}
 function gebLoeschen(g){var gb=geb(g);if(!gb)return;var R=rgAktiv(),n=offene(function(x){return x.geb===g}).length;
   if(n){alert("In Gebäude "+g+" "+(n===1?"ist noch 1 offener Mangel":"sind noch "+n+" offene Mängel")+".\n\nLöschen geht erst, wenn sie behoben sind.");return}
   if(R&&R.geb.indexOf(g)>=0){alert("Gebäude "+g+" ist im laufenden Rundgang.\n\nEntferne es zuerst auf der Startseite mit dem ×.");return}
-  if(!confirm("Gebäude "+g+" mit allen Stockwerken löschen?\n\nEs erscheint danach nicht mehr in der Auswahl und in den Übersichten. Abgeschlossene Rundgänge und Berichte bleiben unverändert."))return;
-  var snap=JSON.stringify(D);D.gebaeude=D.gebaeude.filter(function(y){return y.nr!==g});Object.keys(D.orte).forEach(function(k){if(k.split("|")[0]===g)delete D.orte[k]});
+  var ein=prompt("Gebäude "+g+" mit allen "+gb.sto.length+" Stockwerken löschen?\n\nZur Sicherheit bitte die Gebäudenummer eintippen:","");
+  if(ein===null)return;if(String(ein).trim()!==String(g)){alert("Die Nummer stimmt nicht – nichts gelöscht.");return}
+  var snap=JSON.stringify(D),ok={};Object.keys(D.orte).forEach(function(k){if(k.split("|")[0]===g)ok[k]=D.orte[k]});inKorb({typ:"geb",g:g,sto:gb.sto.slice(),orte:ok});D.gebaeude=D.gebaeude.filter(function(y){return y.nr!==g});Object.keys(D.orte).forEach(function(k){if(k.split("|")[0]===g)delete D.orte[k]});
   save();render();undoToast("Gebäude "+g+" gelöscht",function(){D=JSON.parse(snap);save();render();toast("Wiederhergestellt")})}
 function vOrte(m){head("Gelernte Standorte","",true);var ks=Object.keys(D.orte).filter(function(k){return D.orte[k].length}).sort(function(a,b){var x=a.split("|"),y=b.split("|");return natSort(x[0],y[0])||stoSort(x[1],y[1])});
   m.innerHTML=ks.map(function(k){var p=k.split("|");return '<div class="sect">Gebäude '+esc(p[0])+' · '+esc(p[1])+'</div><div class="list">'+D.orte[k].slice().sort(natSort).map(function(o){return '<div class="item"><div class="t"><b>'+esc(o)+'</b></div><button class="qio" data-act="ortUm" data-k="'+esc(k)+'" data-v="'+esc(o)+'">Umbenennen</button><button class="qio del" data-act="ortDel" data-k="'+esc(k)+'" data-v="'+esc(o)+'">×</button></div>'}).join("")+'</div>'}).join("")||'<p class="hint ctr">Noch keine Standorte.</p>'}
@@ -863,6 +874,7 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "gebRaus":gebAusRundgang(b.getAttribute("data-g"));break;
   case "stoDel":stoLoeschen(b.getAttribute("data-g"),b.getAttribute("data-s"));break;
   case "gebDel":gebLoeschen(b.getAttribute("data-g"));break;
+  case "korbZurueck":ausKorb(b.getAttribute("data-id"));break;
   case "zuKeine":if(x){delete x.zust;x.zustGemeldet=false;save();render()}break;
   case "zuTeam":if(x){var tt=team()[+b.getAttribute("data-i")];if(tt){x.zust={typ:"detec",name:tt[0],mail:tt[1],am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save();render()}}break;
   case "zuDritt":if(x){if(!(x.zust&&x.zust.typ==="dritt")){x.zust={typ:"dritt",name:"",am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save()}render();var dn2=$("#drittName");if(dn2&&!dn2.value)dn2.focus()}break;
