@@ -397,6 +397,15 @@ label.check input{width:24px;height:24px;flex:none}
 .gebk.on small.fs{color:#fff}
 .chip.locked{color:var(--ink-2);background:var(--surface-2);border-style:dashed}
 #mfz{margin-top:8px}
+/* v16: Bedienung */
+.plist[hidden]{display:none}
+.btn.fest{position:sticky;bottom:calc(var(--tabh,64px) + 8px);z-index:25;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+body.fest #toast,body.fest #undobar{bottom:calc(var(--tabh,64px) + 84px)}
+.zukurz{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.zukurz b{font-weight:600;font-size:1rem}
+.hint.dup{color:var(--warn);font-weight:600}
+.fzb{display:flex;align-items:center;gap:12px}
+.mg.entw{box-shadow:inset 6px 0 0 var(--ink-3);border-style:dashed}
 </style>
 </head>
 <body>
@@ -501,7 +510,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v15";
+var APP_V="bsr-v16";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -514,7 +523,16 @@ function addDays(iso,n){var d=isoToDate(iso)||new Date();d.setDate(d.getDate()+n
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function mNr(n){return "M"+String(n).padStart(3,"0")}
 function natSort(a,b){return String(a).localeCompare(String(b),"de",{numeric:true})}
-var STO_ORD=function(s){s=String(s);var m;if((m=s.match(/^(\d+)\.UG/)))return -+m[1];if(/^EG/.test(s))return 0;if((m=s.match(/^(\d+)\.ZWG/)))return +m[1]+.5;if((m=s.match(/^(\d+)\.OG/)))return +m[1];return 50};
+var STO_ORD=function(s){s=String(s).trim();var m;
+  if((m=s.match(/^(\d+)\.\s*UG/i))||(m=s.match(/^UG\s*(\d+)/i))||(m=s.match(/^U(\d+)\b/i)))return -+m[1];
+  if(/^(UG|TG)\b/i.test(s)||/^(Untergeschoss|Keller|Tiefgarage|Einstellhalle)/i.test(s))return -1;
+  if(/^EG\b/i.test(s)||/^(Erdgeschoss|Parterre)/i.test(s))return 0;
+  if((m=s.match(/^(\d+)\.\s*ZWG/i)))return +m[1]+.5;
+  if(/^(ZWG|ZG)\b/i.test(s)||/^Zwischengeschoss/i.test(s))return .5;
+  if((m=s.match(/^(\d+)\.\s*OG/i))||(m=s.match(/^OG\s*(\d+)/i)))return +m[1];
+  if(/^DG\b/i.test(s)||/^(Dachgeschoss|Attika)/i.test(s))return 90;
+  if(/^Dach/i.test(s))return 95;
+  return 99};
 function stoSort(a,b){return STO_ORD(b)-STO_ORD(a)}
 function key(g,s){return g+"|"+s}
 
@@ -610,6 +628,8 @@ function verantw(){return SET.verantw||"Hauswartung SGI"}
 function zustText(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?z.name+" (Drittfirma)":z.name}
 function zustLang(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?"Ausführung: "+z.name+" (Drittfirma) · verantwortlich: "+verantw():"Zuständig: "+z.name+" (DETEC)"}
 function zustHtml(x,titel){var z=x.zust||null,dr=z&&z.typ==="dritt";
+  if(!V.zuAuf&&!(dr&&!z.name))return '<div class="card"><h2>'+titel+'</h2><div class="zukurz"><b>'+esc(z?(dr?"Drittfirma: "+z.name:z.name):verantw()+" (selbst)")+'</b><button class="linkbtn" data-act="zuAuf">ändern</button></div>'
+    +(dr?'<p class="hint">Drittfirmen erhalten keine Mail. Verantwortlich bleibt die '+esc(verantw())+'.</p>':z?'<p class="hint">'+esc(z.name)+' erhält nach dem Rundgang eine Mail mit seinen Aufgaben. Verantwortlich bleibt die '+esc(verantw())+'.</p>':'')+'</div>';
   var h='<div class="card"><h2>'+titel+'</h2><div class="chips">'
    +'<button class="chip'+(!z?" on":"")+'" data-act="zuKeine">'+esc(verantw())+' (selbst)</button>'
    +(team().length?'':'<span class="hint">DETEC-Team noch nicht eingetragen (Mehr › Zuständigkeiten)</span>')+team().map(function(t,i){return '<button class="chip'+(z&&z.typ==="detec"&&z.mail===t[1]?" on":"")+'" data-act="zuTeam" data-i="'+i+'">'+esc(t[0])+'</button>'}).join("")
@@ -635,7 +655,7 @@ var ICON={home:'<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"
 var TABS=[["home","Rundgang"],["mg","Mängel"],["rp","Berichte"],["me","Mehr"]];
 function tabOf(v){return {home:"home",gebwahl:"home",geb:"home",sto:"home",erf:"home",mg:"mg",mdet:"mg",beh:"mg",rp:"rp",send:"rp",sign:"rp",me:"me",orte:"me",gebv:"me"}[v]||"home"}
 function renderTabs(){var t=$("#tabs");if(!D||!D.gebaeude.length){t.hidden=true;return}t.hidden=false;var cur=tabOf(V.v);
-  t.innerHTML=TABS.map(function(x){var n=x[0]==="mg"?offene().length:0;return '<button data-tab="'+x[0]+'"'+(cur===x[0]?' aria-current="true"':'')+'>'+ICON[x[0]]+'<span>'+x[1]+(n?' <b class="tz">'+n+'</b>':'')+'</span></button>'}).join("")}
+  t.innerHTML=TABS.map(function(x){var n=x[0]==="mg"?offene().length:0;return '<button data-tab="'+x[0]+'"'+(cur===x[0]?' aria-current="true"':'')+'>'+ICON[x[0]]+'<span>'+x[1]+(n?' <b class="tz">'+n+'</b>':'')+'</span></button>'}).join("");document.documentElement.style.setProperty("--tabh",t.offsetHeight+"px")}
 function head(t,sub,back){$("#ttl").textContent=t;$("#ctx").textContent=sub||"";$("#back").hidden=!back;renderTabs();document.body.classList.toggle("gross",SET.gross!==false)}
 function go(v,p,replace){V=Object.assign({v:v},p||{});history[replace?"replaceState":"pushState"](V,"");render();window.scrollTo(0,0)}
 addEventListener("popstate",function(e){V=e.state||{v:"home"};render()});
@@ -643,7 +663,7 @@ $("#back").addEventListener("click",function(){history.back()});
 $("#tabs").addEventListener("click",function(e){var b=e.target.closest("button[data-tab]");if(b)go(b.getAttribute("data-tab"))});
 $("#lb").addEventListener("click",function(){this.hidden=true});
 
-function render(){var m=$("#main");
+function render(){var m=$("#main");document.body.classList.toggle("fest",V.v==="erf");
   if(!D||!D.gebaeude.length){vStart(m);return}
   var f={home:vHome,gebwahl:vGebWahl,geb:vGeb,sto:vSto,erf:vErf,mg:vMaengel,mdet:vMDet,beh:vBehoben,rp:vBerichte,send:vSenden,sign:vSign,me:vMehr,orte:vOrte,gebv:vGebVerw}[V.v]||vHome;
   f(m);thumbsInto(m)}
@@ -693,6 +713,9 @@ function vSto(m){var R=rgAktiv(),g=V.g,s=V.s,k=key(g,s);head("Gebäude "+g+" · 
   var o=offene(function(x){return x.geb===g&&x.sto===s}).sort(function(a,b){return a.nr-b.nr});
   var beh=D.maengel.filter(function(x){return x.geb===g&&x.sto===s&&x.status==="behoben"&&R&&x.behobenRg===R.id});
   var h='<button class="gross-aktion rot" data-act="neuM">'+ICON.mg+'<span><b>Mangel erfassen</b><small>Standort, Mangel, Foto</small></span></button>';
+  h+='<button class="btn" data-act="neuMFoto">📷 Mit Foto beginnen</button>';
+  var entw=D.maengel.filter(function(x){return x.status==="entwurf"&&x.geb===g&&x.sto===s&&(x.code||x.ort||(x.fotos||[]).length)});
+  if(entw.length)h+='<div class="sect">Angefangen, noch nicht gespeichert ('+entw.length+')</div>'+entw.map(function(x){return '<div class="mg entw"><div class="mgb" data-go="erf" data-id="'+x.id+'">'+((x.fotos||[]).length?'<div class="ph mini"><img data-ph="'+x.fotos[0]+'" alt=""></div>':'<div class="ph mini leer"></div>')+'<div class="t"><b>'+esc(mText(x)||"Mangel noch nicht gewählt")+'</b><span>'+esc(x.ort||"Standort offen")+'</span></div></div><button class="btn" data-go="erf" data-id="'+x.id+'">Weiter erfassen ›</button></div>'}).join("");
   h+='<div class="sect">Offene Mängel auf diesem Stockwerk ('+o.length+')</div>';
   h+=o.length?o.map(function(x){return mKarte(x,!!R)}).join(""):'<p class="hint">Keine offenen Mängel.</p>';
   if(beh.length)h+='<div class="sect">Heute behoben ('+beh.length+')</div>'+beh.map(function(x){return '<div class="mg gruen"><div class="mgk"><span class="nr">'+mNr(x.nr)+'</span><span class="pill gruen">behoben</span></div><div class="mgb" data-go="mdet" data-id="'+x.id+'"><div class="t"><b>'+esc(mText(x))+'</b><span>'+esc(x.ort||"")+'</span></div></div></div>'}).join("");
@@ -703,28 +726,49 @@ function vSto(m){var R=rgAktiv(),g=V.g,s=V.s,k=key(g,s);head("Gebäude "+g+" · 
   m.innerHTML=h}
 
 /* ---------- Mangel erfassen / bearbeiten ---------- */
+function such1(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss")}
+function pSuche(q){var w=such1(q).split(/[^a-z0-9]+/).filter(Boolean);if(!w.length)return [];var r=[];
+  PUNKTE.forEach(function(p){var t=such1(p.t),a=t+" "+such1(katOf(p.k).n+" "+p.h+" "+(p.s||""));
+    if(w.every(function(v){return t.indexOf(v)>=0}))r.push([0,p]);else if(w.every(function(v){return a.indexOf(v)>=0}))r.push([1,p])});
+  return r.sort(function(a,b){return a[0]-b[0]}).map(function(e){return e[1]})}
+function haeufig(){var z={},l={};D.maengel.forEach(function(m){if(m.status==="entwurf"||!m.code||m.code==="SO9"||!punkt(m.code))return;z[m.code]=(z[m.code]||0)+1;var e=String(m.erfasst||"");if(!l[m.code]||e>l[m.code])l[m.code]=e});
+  return Object.keys(z).filter(function(c){return z[c]>=2}).sort(function(a,b){return z[b]-z[a]||(l[b]>l[a]?1:l[b]<l[a]?-1:0)}).slice(0,5).map(punkt)}
+function ppHtml(p,x){return '<div class="pp'+(x.code===p.c?" on":"")+'"><button class="pt" data-act="punkt" data-c="'+p.c+'"><span class="radio"></span><span>'+esc(p.t)+'</span></button>'
+  +'<details class="info"><summary aria-label="Hilfe">ⓘ</summary><p>'+esc(p.h)+'</p>'+(p.s?'<p><b>Sofort:</b> '+esc(p.s)+'</p>':'')+(p.r?'<p class="ref">'+esc(p.r)+'</p>':'')+'</details></div>'}
+function pTreffer(x,kat){var q=String(V.such||"").trim();
+  if(q){var r=pSuche(q);return r.length?'<div class="plist">'+r.slice(0,10).map(function(p){return ppHtml(p,x)}).join("")+'</div>'
+    :'<p class="hint">Nichts gefunden. Anderes Wort versuchen oder unter «Sonstiges» erfassen:</p><div class="plist">'+ppHtml(punkt("SO9"),x)+'</div>'}
+  if(!x.code&&!kat){var hf=haeufig();return hf.length?'<div class="sect">Häufig erfasst</div><div class="plist">'+hf.map(function(p){return ppHtml(p,x)}).join("")+'</div>':""}
+  return ""}
+function dupOffen(x){return x.code&&x.code!=="SO9"?offene(function(y){return y.id!==x.id&&y.geb===x.geb&&y.sto===x.sto&&y.code===x.code}):[]}
 function vErf(m){var x=mById(V.id);if(!x){go("home",{},true);return}head(x.neu?"Mangel erfassen":"Mangel "+mNr(x.nr),"Gebäude "+x.geb+" · "+x.sto,true);
   var orte=orteVon(x.geb,x.sto),kat=V.kat||(punkt(x.code)||{}).k||"";
   var ed=!!V.ortEdit&&orte.length;
-  var h='<div class="card"><div class="cardkopf"><h2>1. Wo genau?</h2>'+(orte.length?'<button class="linkbtn" data-act="ortEdit">'+(ed?"Fertig":"Standorte bearbeiten")+'</button>':'')+'</div>'
+  var h=(x.neu&&x.fz&&(x.fotos||[]).length?'<div class="banner ok fzb"><div class="ph mini"><img data-ph="'+x.fotos[0]+'" alt=""></div><span>Foto gespeichert. Jetzt Standort und Mangel wählen.</span></div>':'')
+   +'<div class="card"><div class="cardkopf"><h2>1. Wo genau?</h2>'+(orte.length?'<button class="linkbtn" data-act="ortEdit">'+(ed?"Fertig":"Standorte bearbeiten")+'</button>':'')+'</div>'
    +(ed?'<p class="hint">Tippe auf einen Standort, um ihn aus der Auswahl zu löschen. Erfasste Mängel behalten ihren Standort.</p>':'')
    +'<div class="chips">'+orte.map(function(o){return ed?'<button class="chip del" data-act="ortChipDel" data-v="'+esc(o)+'">'+esc(o)+' <b aria-hidden="true">×</b></button>':'<button class="chip'+(x.ort===o?" on":"")+'" data-act="ort" data-v="'+esc(o)+'">'+esc(o)+'</button>'}).join("")+'</div>'
    +'<label class="f">'+(orte.length?"Anderer Standort":"Standort")+'<input type="text" id="ortNeu" placeholder="z. B. Treppenhaus Ost" value="'+(orte.indexOf(x.ort)<0?esc(x.ort||""):"")+'"></label><p class="hint">Neue Standorte merkt sich die App für dieses Stockwerk.</p></div>';
-  h+='<div class="card"><h2>2. Was ist nicht in Ordnung?</h2><div class="katgrid">'+KAT.map(function(k){return '<button class="katk'+(kat===k.k?" on":"")+'" data-act="kat" data-k="'+k.k+'">'+esc(k.n)+'</button>'}).join("")+'</div>';
-  if(kat){h+='<div class="plist">'+PUNKTE.filter(function(p){return p.k===kat}).map(function(p){return '<div class="pp'+(x.code===p.c?" on":"")+'"><button class="pt" data-act="punkt" data-c="'+p.c+'"><span class="radio"></span><span>'+esc(p.t)+'</span></button>'
-      +'<details class="info"><summary aria-label="Hilfe">ⓘ</summary><p>'+esc(p.h)+'</p>'+(p.s?'<p><b>Sofort:</b> '+esc(p.s)+'</p>':'')+(p.r?'<p class="ref">'+esc(p.r)+'</p>':'')+'</details></div>'}).join("")+'</div>'}
-  h+='</div>';
+  var such=String(V.such||"").trim(),dup=x.neu?dupOffen(x):[];
+  h+='<div class="card"><h2>2. Was ist nicht in Ordnung?</h2>'
+   +'<label class="f">Suchen<input type="text" id="psuche" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="z. B. Löscher, Notlicht, Tür" value="'+esc(V.such||"")+'"></label>'
+   +'<div id="ptreffer">'+pTreffer(x,kat)+'</div>'
+   +'<div class="katgrid">'+KAT.map(function(k){return '<button class="katk'+(kat===k.k&&!such?" on":"")+'" data-act="kat" data-k="'+k.k+'">'+esc(k.n)+'</button>'}).join("")+'</div>'
+   +'<div class="plist" id="pkat"'+(kat&&!such?'':' hidden')+'>'+(kat?PUNKTE.filter(function(p){return p.k===kat}).map(function(p){return ppHtml(p,x)}).join(""):'')+'</div>'
+   +(dup.length?'<p class="hint dup">Auf diesem Stockwerk schon offen: '+dup.map(function(y){return mNr(y.nr)+" · "+esc(y.ort||"Standort offen")}).join("; ")+'</p>':'')
+   +'</div>';
   if(x.code){h+='<div class="card"><h2>3. Wie dringend?</h2><div class="seg s3">'+["s","m","n"].map(function(k){return '<button data-act="prio" data-v="'+k+'"'+(x.prio===k?' data-on="'+(k==="s"?"mangel":k==="m"?"warn":"ok")+'"':"")+'>'+PRIO[k].l+'</button>'}).join("")+'</div><p class="hint">Frist: '+(x.prio==="s"?"sofort":fDate(x.frist))+' (interne Frist DETEC)</p></div>'}
   h+='<div class="card"><h2>4. Fotos</h2><p class="hint">Ein Foto nah (Mangel) und eines weit (damit man die Stelle wiederfindet).</p><div class="photos">'+(x.fotos||[]).map(function(id){return '<div class="ph"><img data-ph="'+id+'" alt="Foto"><button data-act="phDel" data-id="'+id+'" aria-label="Foto löschen">×</button></div>'}).join("")+'</div>'
    +'<div class="row"><button class="btn" data-act="cam">📷 Foto aufnehmen</button><button class="btn" data-act="gal">Aus Galerie</button></div></div>';
   h+='<div class="card"><h2>5. Bemerkung (freiwillig)</h2><textarea id="bem" rows="3" placeholder="'+(x.code==="SO9"?"Bitte beschreiben, was nicht in Ordnung ist":"z. B. Mieter informiert")+'">'+esc(x.bem||"")+'</textarea>'
    +'<label class="check"><input type="checkbox" id="vorOrt"'+(x.vorOrt?" checked":"")+'> <span>Mangel wurde vor Ort sofort behoben</span></label></div>';
   h+=zustHtml(x,"6. Wer behebt? (freiwillig)");
-  h+='<button class="btn pri big" data-act="erfFertig">'+(x.neu?"Mangel speichern":"Fertig")+'</button>';
+  h+='<button class="btn pri big fest" data-act="erfFertig">'+(x.neu?"Mangel speichern":"Fertig")+'</button>';
   if(x.neu)h+='<button class="btn warn" data-act="erfAbbr">Abbrechen</button>';
   if(x.alt)h+='<p class="hint">Aus alter App übernommen: «'+esc(x.alt)+'»</p>';
   m.innerHTML=h;
   var on=$("#ortNeu");on.addEventListener("change",function(){var v=on.value.trim();if(v){x.ort=v;save()}});
+  var ps=$("#psuche");ps.addEventListener("input",function(){V.such=ps.value;$("#ptreffer").innerHTML=pTreffer(x,V.kat||(punkt(x.code)||{}).k||"");var pk=$("#pkat");pk.hidden=!!ps.value.trim()||!pk.innerHTML});
   $("#bem").addEventListener("input",function(){x.bem=this.value;save()});
   $("#vorOrt").addEventListener("change",function(){x.vorOrt=this.checked;save()});zustBinden(x)}
 function neuerMangel(g,s){var R=rgAktiv(),x={id:uid(),nr:0,geb:g,sto:s,ort:"",code:"",prio:"m",frist:addDays(todayIso(),14),bem:"",fotos:[],fotosNach:[],status:"entwurf",erfasst:new Date().toISOString(),von:SET.name||"",rg:R?R.id:"",neu:true};
@@ -735,9 +779,10 @@ function erfFertig(x){var on=$("#ortNeu");if(on&&on.value.trim())x.ort=on.value.
   if(x.code==="SO9"&&!String(x.bem||"").trim()){toast("Bitte in der Bemerkung beschreiben, was nicht in Ordnung ist");return}
   var dn=$("#drittName");if(dn&&x.zust)x.zust.name=dn.value.trim();
   if(x.zust&&x.zust.typ==="dritt"&&!x.zust.name){toast("Bitte den Namen der Drittfirma eintragen");return}
+  if(x.neu){var dp=dupOffen(x);if(dp.length&&!confirm("Derselbe Mangel ist auf diesem Stockwerk schon offen:\n"+dp.map(function(y){return mNr(y.nr)+" · "+(y.ort||"Standort offen")}).join("\n")+"\n\nTrotzdem als neuen Mangel speichern?"))return}
   if(!(x.fotos||[]).length&&!confirm("Noch kein Foto. Trotzdem speichern?"))return;
   lerneOrt(x.geb,x.sto,x.ort);
-  if(x.neu){x.nr=D.seq++;delete x.neu;x.status="offen";var R=rgAktiv();if(R){x.rg=R.id;R.checks[x.id]="vorhanden"}}
+  if(x.neu){x.nr=D.seq++;delete x.neu;delete x.fz;x.status="offen";var R=rgAktiv();if(R){x.rg=R.id;R.checks[x.id]="vorhanden"}}
   if(x.vorOrt&&x.status==="offen"){x.status="behoben";x.behobenAm=new Date().toISOString();x.behobenVon=SET.name||"";x.behobenBem="vor Ort behoben";var R2=rgAktiv();x.behobenRg=R2?R2.id:"";if(R2)R2.checks[x.id]="behoben"}
   save();toast(mNr(x.nr)+" gespeichert");history.back()}
 
@@ -913,6 +958,8 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "stoDazu":var ns=prompt("Neues Stockwerk für Gebäude "+b.getAttribute("data-g")+" (z. B. 2.OG, EG, 1.UG):");if(ns&&ns.trim()){var gb=geb(b.getAttribute("data-g"));ns=ns.trim().replace(/\s+/g,"");if(gb.sto.indexOf(ns)<0){gb.sto.push(ns);save();render()}}break;
   case "gebNeu":var nn=prompt("Gebäudenummer:");if(nn&&nn.trim()&&!geb(nn.trim())){D.gebaeude.push({nr:nn.trim(),sto:["EG"]});save();render()}break;
   case "neuM":var nm=neuerMangel(V.g,V.s);go("erf",{id:nm.id});break;
+  case "neuMFoto":var nf=neuerMangel(V.g,V.s);nf.fz=true;camZiel={id:nf.id,f:"fotos"};$("#fcam").click();go("erf",{id:nf.id});break;
+  case "zuAuf":V.zuAuf=true;history.replaceState(V,"");render();break;
   case "ckVorh":if(R){R.checks[b.getAttribute("data-id")]="vorhanden";save();render()}break;
   case "ckBeh":go("beh",{id:b.getAttribute("data-id")});break;
   case "stoFertig":if(!R)break;var k=key(V.g,V.s),ung=offene(function(y){return y.geb===V.g&&y.sto===V.s&&!R.checks[y.id]});
@@ -921,8 +968,8 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
     var sl=geb(V.g).sto.slice().sort(stoSort),nx=null;for(var j=0;j<sl.length;j++)if(!R.begangen[key(V.g,sl[j])]){nx=sl[j];break}
     if(nx){toast("Weiter: "+nx);go("sto",{g:V.g,s:nx},true)}else{(R.voll=R.voll||{})[V.g]=Date.now();save();toast("Gebäude "+V.g+" fertig");history.back()}break;
   case "ort":if(x){x.ort=b.getAttribute("data-v");$("#ortNeu").value="";save();render()}break;
-  case "kat":V.kat=b.getAttribute("data-k");history.replaceState(V,"");render();break;
-  case "punkt":if(x){var pp=punkt(b.getAttribute("data-c"));x.code=pp.c;x.prio=pp.p;x.frist=addDays(todayIso(),PRIO[pp.p].tage);delete x.text;save();render()}break;
+  case "kat":V.kat=b.getAttribute("data-k");V.such="";history.replaceState(V,"");render();break;
+  case "punkt":if(x){var pp=punkt(b.getAttribute("data-c"));x.code=pp.c;x.prio=pp.p;x.frist=addDays(todayIso(),PRIO[pp.p].tage);delete x.text;V.kat=pp.k;V.such="";history.replaceState(V,"");save();render()}break;
   case "prio":if(x){x.prio=b.getAttribute("data-v");x.frist=addDays((x.erfasst||todayIso()).slice(0,10),PRIO[x.prio].tage);save();render()}break;
   case "cam":camZiel={id:x.id,f:"fotos"};$("#fcam").click();break;
   case "gal":camZiel={id:x.id,f:"fotos"};$("#fgal").click();break;
@@ -962,9 +1009,9 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "stoDel":stoLoeschen(b.getAttribute("data-g"),b.getAttribute("data-s"));break;
   case "gebDel":gebLoeschen(b.getAttribute("data-g"));break;
   case "korbZurueck":ausKorb(b.getAttribute("data-id"));break;
-  case "zuKeine":if(x){delete x.zust;x.zustGemeldet=false;save();render()}break;
-  case "zuTeam":if(x){var tt=team()[+b.getAttribute("data-i")];if(tt){x.zust={typ:"detec",name:tt[0],mail:tt[1],am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save();render()}}break;
-  case "zuDritt":if(x){if(!(x.zust&&x.zust.typ==="dritt")){x.zust={typ:"dritt",name:"",am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save()}render();var dn2=$("#drittName");if(dn2&&!dn2.value)dn2.focus()}break;
+  case "zuKeine":if(x){delete x.zust;x.zustGemeldet=false;V.zuAuf=false;history.replaceState(V,"");save();render()}break;
+  case "zuTeam":if(x){var tt=team()[+b.getAttribute("data-i")];if(tt){x.zust={typ:"detec",name:tt[0],mail:tt[1],am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;V.zuAuf=false;history.replaceState(V,"");save();render()}}break;
+  case "zuDritt":if(x){V.zuAuf=true;history.replaceState(V,"");if(!(x.zust&&x.zust.typ==="dritt")){x.zust={typ:"dritt",name:"",am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save()}render();var dn2=$("#drittName");if(dn2&&!dn2.value)dn2.focus()}break;
   case "ortUm":var nk=b.getAttribute("data-k"),ov=b.getAttribute("data-v"),nv=prompt("Neuer Name:",ov);if(nv&&nv.trim()&&nv.trim()!==ov){nv=nv.trim();D.orte[nk]=D.orte[nk].map(function(y){return y===ov?nv:y});D.maengel.forEach(function(y){if(key(y.geb,y.sto)===nk&&y.ort===ov)y.ort=nv});save();render()}break;
   case "ortDel":var dk=b.getAttribute("data-k"),dv=b.getAttribute("data-v");if(confirm("Standort «"+dv+"» aus der Auswahl löschen? Erfasste Mängel behalten ihren Standort.")){D.orte[dk]=D.orte[dk].filter(function(y){return y!==dv});save();render()}break;
   }});
