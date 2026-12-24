@@ -1,7 +1,7 @@
 /* Offline-Speicher der App Brandschutz-Rundgang.
    WICHTIG bei jedem Update: VERSION hier UND APP_V in index.html gleich hochzählen.
    Die erfassten Daten liegen NICHT hier, sondern im Gerätespeicher (IndexedDB) – ein Update löscht sie nie. */
-const VERSION = 'bsr-v16';
+const VERSION = 'bsr-v17';
 const DATEIEN = ['./', './index.html', './jspdf.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(DATEIEN.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -19,8 +19,8 @@ self.addEventListener('fetch', e => {
   const seite = e.request.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname);
   if (seite) {
     /* App-Seite: zuerst Netz (max. 4 s), ohne Netz die gespeicherte Version */
-    e.respondWith(Promise.race([fetch(e.request).then(r => merken(e.request, r)), new Promise((_, rej) => setTimeout(rej, 4000))])
-      .catch(() => caches.match(e.request).then(r => r || caches.match('./index.html'))));
+    e.respondWith(Promise.race([fetch(e.request).then(r => url.search ? r : merken(e.request, r)), new Promise((_, rej) => setTimeout(rej, 4000))])
+      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
     return;
   }
   /* übrige Dateien: zuerst Speicher, im Hintergrund auffrischen */

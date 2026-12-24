@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PmGsX6spzl+llYJ1jOxhn6TNMkHc7IwZ3IMCUtmgzaA='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Übersicht offene Brandschutz-Mängel</title>
 <!-- Brandschutz-Rundgang · DETEC Facility Services · © Dominik Lüthi, Einzelfirma prüfbuch.ch
      Die Daten stehen nur im Link (nach dem #). Dieser Teil wird nie an den Server übertragen. -->
@@ -62,26 +63,33 @@ h2{font:700 1rem Archivo,"Segoe UI",Arial,sans-serif;color:var(--pet);margin:6px
 var PR={s:"Sofort",m:"Mittel",n:"Niedrig"},ORD={s:0,m:1,n:2},D=null,SORT={k:"p",dir:1},HEUTE="";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function fD(iso){if(!iso)return "–";var p=String(iso).slice(0,10).split("-");return p[2]+"."+p[1]+"."+p[0]}
+function fD(v){v=String(v==null?"":v).slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return "–";var p=v.split("-");return p[2]+"."+p[1]+"."+p[0]}
 function nat(a,b){return String(a).localeCompare(String(b),"de",{numeric:true})}
-function stoW(s){s=String(s);var m;if((m=s.match(/^(\d+)\.UG/)))return -+m[1];if(/^EG/.test(s))return 0;if((m=s.match(/^(\d+)\.ZWG/)))return +m[1]+.5;if((m=s.match(/^(\d+)\.OG/)))return +m[1];return 50}
+function stoW(s){s=String(s).trim();var m;if((m=s.match(/^(\d+)\.\s*UG/i))||(m=s.match(/^UG\s*(\d+)/i))||(m=s.match(/^U(\d+)\b/i)))return -+m[1];if(/^(UG|TG)\b/i.test(s)||/^(Untergeschoss|Keller|Tiefgarage|Einstellhalle)/i.test(s))return -1;if(/^EG\b/i.test(s)||/^(Erdgeschoss|Parterre)/i.test(s))return 0;if((m=s.match(/^(\d+)\.\s*ZWG/i)))return +m[1]+.5;if(/^(ZWG|ZG)\b/i.test(s)||/^Zwischengeschoss/i.test(s))return .5;if((m=s.match(/^(\d+)\.\s*OG/i))||(m=s.match(/^OG\s*(\d+)/i)))return +m[1];if(/^DG\b/i.test(s)||/^(Dachgeschoss|Attika)/i.test(s))return 90;if(/^Dach/i.test(s))return 95;return 99}
+function iso(v){v=String(v==null?"":v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:""}
+function txt(v){return String(v==null?"":v)}
 function ueb(x){return x.fr&&x.fr<HEUTE}
 function frist(x){return x.p==="s"?"sofort, offen seit "+fD(x.er):fD(x.fr)+(ueb(x)?" (überfällig)":"")}
 function b64ToBytes(s){s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
-function laden(){var h=location.hash.slice(1),m=h.match(/(?:^|&)d=([^&]+)/);if(!m)throw new Error("Im Link fehlen die Daten. Bitte den Link direkt aus der Mail öffnen.");
+function laden(){var h=location.hash.slice(1),m=h.match(/(?:^|&)d=([A-Za-z0-9_\-]+)/);if(!m)throw new Error("Im Link fehlen die Daten. Bitte den Link direkt aus der Mail öffnen.");
+  if(typeof DecompressionStream==="undefined")throw new Error("Dieser Browser ist zu alt für die Übersicht. Bitte mit einem aktuellen Chrome, Edge, Firefox oder Safari öffnen.");
   var ds=new Blob([b64ToBytes(m[1])]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return new Response(ds).text().then(function(t){return JSON.parse(t)})}
 function init(o){/* o: {a:areal,s:stand(ms),h:heute iso,r:[datum,von,[geb]],g:[[geb,letzteKontrolle]],m:[[nr,geb,sto,ort,text,prio,frist,erfasst,bem]],b:[[nr,geb,sto,ort,text,bem]]} */
-  D=o;HEUTE=o.h;var d=new Date(o.s);
-  $("#sub").textContent=(o.a||"")+" · Stand "+fD(o.h)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+(o.r?" · Rundgang "+fD(o.r[0])+" ("+o.r[1]+"), Gebäude "+o.r[2].join(", "):"");
-  D.M=o.m.map(function(r){return {nr:r[0],geb:r[1],sto:r[2],ort:r[3],t:r[4],p:r[5],fr:r[6],er:r[7],bem:r[8]||"",z:r[9]||""}});
-  var zs={};D.M.forEach(function(x){if(x.z)zs[x.z]=1});var v=o.v||"Hauswartung";
+  if(!o||typeof o!=="object"||!Array.isArray(o.m)||!Array.isArray(o.g))throw new Error("Die Daten im Link sind unvollständig.");
+  o.b=Array.isArray(o.b)?o.b.filter(Array.isArray):[];o.m=o.m.filter(Array.isArray);o.g=o.g.filter(Array.isArray);if(!Array.isArray(o.r)||!Array.isArray(o.r[2]))o.r=null;
+  D=o;HEUTE=iso(o.h)||new Date().toISOString().slice(0,10);var d=new Date(+o.s||Date.now());
+  $("#sub").textContent=txt(o.a)+" · Stand "+fD(HEUTE)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+(o.r?" · Rundgang "+fD(iso(o.r[0]))+" ("+txt(o.r[1])+"), Gebäude "+o.r[2].map(txt).join(", "):"");
+  D.M=o.m.map(function(r){return {nr:parseInt(r[0],10)||0,geb:txt(r[1]),sto:txt(r[2]),ort:txt(r[3]),t:txt(r[4]),p:PR.hasOwnProperty(r[5])?r[5]:"m",fr:iso(r[6]),er:iso(r[7]),bem:txt(r[8]),z:txt(r[9])}});
+  o.g=o.g.map(function(g){return [txt(g[0]),iso(g[1]),iso(g[2]),["nie","ueber","bald","ok"].indexOf(g[3])>=0?g[3]:"",txt(g[4])]});
+  o.b=o.b.map(function(r){return [parseInt(r[0],10)||0,txt(r[1]),txt(r[2]),txt(r[3]),txt(r[4]),txt(r[5])]});
+  var zs={};D.M.forEach(function(x){if(x.z)zs[x.z]=1});var v=txt(o.v)||"Hauswartung";
   [["-","Nicht zugewiesen ("+v+")"]].concat(Object.keys(zs).sort(nat).map(function(z){return [z,z]})).forEach(function(z){var op=document.createElement("option");op.value=z[0];op.textContent=z[1];$("#fz").appendChild(op)});
   o.g.map(function(x){return x[0]}).sort(nat).forEach(function(g){var op=document.createElement("option");op.value=g;op.textContent="Gebäude "+g;$("#fg").appendChild(op)});
   var gt=o.g.slice().sort(function(a,b){return nat(a[0],b[0])});
   $("#tg").innerHTML=gt.map(function(g){var l=D.M.filter(function(x){return x.geb===g[0]}),u=l.filter(ueb).length;
-    return '<tr><td><b>'+esc(g[0])+'</b></td><td>'+esc(g[4]||fD(g[1]))+'</td><td'+(g[3]==="ueber"||g[3]==="nie"?' class="ueb"':'')+'>'+(g[3]==="nie"?"fällig":g[2]?fD(g[2])+(g[3]==="ueber"?" (überfällig)":""):"–")+'</td><td class="mono">'+l.length+'</td><td class="mono">'+l.filter(function(x){return x.p==="s"}).length+'</td><td class="mono'+(u?' ueb':'')+'">'+u+'</td></tr>'}).join("");
-  if(o.b&&o.b.length){$("#behWrap").hidden=false;$("#tbh").innerHTML=o.b.map(function(r){return '<tr><td class="mono">M'+String(r[0]).padStart(3,"0")+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3]||"–")+'</td><td>'+esc(r[4])+'</td><td>'+esc(r[5]||"")+'</td></tr>'}).join("")}
+    return '<tr><td><b>'+esc(g[0])+'</b></td><td>'+esc(g[4]||fD(g[1]))+'</td><td'+(g[3]==="ueber"||g[3]==="nie"?' class="ueb"':'')+'>'+(g[3]==="nie"?"fällig":g[2]?esc(fD(g[2]))+(g[3]==="ueber"?" (überfällig)":""):"–")+'</td><td class="mono">'+l.length+'</td><td class="mono">'+l.filter(function(x){return x.p==="s"}).length+'</td><td class="mono'+(u?' ueb':'')+'">'+u+'</td></tr>'}).join("");
+  if(o.b&&o.b.length){$("#behWrap").hidden=false;$("#tbh").innerHTML=o.b.map(function(r){return '<tr><td class="mono">M'+esc(String(r[0]).padStart(3,"0"))+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3]||"–")+'</td><td>'+esc(r[4])+'</td><td>'+esc(r[5]||"")+'</td></tr>'}).join("")}
   zeichne()}
 function kennzahlen(){var M=D.M,f=$("#fp").value,u=$("#fu").value;
   var k=[["",M.length,"Offen total",""],["s",M.filter(function(x){return x.p==="s"}).length,"Sofort","rot"],["u",M.filter(ueb).length,"Überfällig","rot"],["b",(D.b||[]).length,"Im Rundgang behoben","gruen"]];
@@ -95,7 +103,7 @@ function zeichne(){kennzahlen();var q=$("#q").value.trim().toLowerCase(),zf=$("#
     return (r||a.nr-b.nr)*dir});
   document.querySelectorAll("th[data-k]").forEach(function(t){t.className=t.getAttribute("data-k")===k?(dir>0?"s1":"s2"):""});
   $("#anz").textContent=L.length+" von "+D.M.length+" Mängeln";
-  $("#tb").innerHTML=L.length?L.map(function(x){return '<tr><td class="mono">M'+String(x.nr).padStart(3,"0")+'</td><td><b>'+esc(x.geb)+'</b></td><td>'+esc(x.sto)+'</td><td>'+esc(x.ort||"–")+'</td><td>'+esc(x.t)+(x.bem?'<span class="bem">'+esc(x.bem)+'</span>':'')+'</td><td>'+esc(x.z||"–")+'</td><td class="p '+x.p+'">'+PR[x.p]+'</td><td'+(ueb(x)?' class="ueb"':'')+'>'+esc(frist(x))+'</td><td class="mono">'+fD(x.er)+'</td></tr>'}).join(""):'<tr><td colspan="9" class="leer">Keine Mängel für diese Suche.</td></tr>'}
+  $("#tb").innerHTML=L.length?L.map(function(x){return '<tr><td class="mono">M'+esc(String(x.nr).padStart(3,"0"))+'</td><td><b>'+esc(x.geb)+'</b></td><td>'+esc(x.sto)+'</td><td>'+esc(x.ort||"–")+'</td><td>'+esc(x.t)+(x.bem?'<span class="bem">'+esc(x.bem)+'</span>':'')+'</td><td>'+esc(x.z||"–")+'</td><td class="p '+esc(x.p)+'">'+esc(PR[x.p])+'</td><td'+(ueb(x)?' class="ueb"':'')+'>'+esc(frist(x))+'</td><td class="mono">'+esc(fD(x.er))+'</td></tr>'}).join(""):'<tr><td colspan="9" class="leer">Keine Mängel für diese Suche.</td></tr>'}
 document.querySelector("thead").addEventListener("click",function(e){var t=e.target.closest("th[data-k]");if(!t)return;var k=t.getAttribute("data-k");SORT.dir=SORT.k===k?-SORT.dir:1;SORT.k=k;zeichne()});
 ["#q","#fg","#fz","#fp","#fu"].forEach(function(s){$(s).addEventListener("input",zeichne)});
 $("#reset").addEventListener("click",function(){$("#q").value="";$("#fg").value="";$("#fz").value="";$("#fp").value="";$("#fu").value="";zeichne()});
