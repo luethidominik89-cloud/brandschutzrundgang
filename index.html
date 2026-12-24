@@ -389,13 +389,13 @@ label.check input{width:24px;height:24px;flex:none}
 .rottxt{color:var(--crit)}
 .flist{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
 .fz{display:flex;gap:10px;align-items:baseline;border-left:4px solid var(--crit);padding:5px 0 5px 10px;font-size:.92rem}
-.fz.gelb{border-left-color:#c45f00}
+.fz.gelb{border-left-color:var(--warn)}
 .fz b{font-family:var(--f-mono);min-width:38px}
 .gebk small.fs{font-weight:600}
 .gebk small.fs.rot{color:var(--crit);font-weight:700}
-.gebk small.fs.gelb{color:#c45f00;font-weight:700}
+.gebk small.fs.gelb{color:var(--warn);font-weight:700}
 .gebk.on small.fs{color:#fff}
-.chip.locked{color:var(--ink-soft,#56687a);background:var(--surface-2,#eef2f2);border-style:dashed}
+.chip.locked{color:var(--ink-2);background:var(--surface-2);border-style:dashed}
 #mfz{margin-top:8px}
 </style>
 </head>
@@ -501,7 +501,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v12";
+var APP_V="bsr-v13";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -539,7 +539,7 @@ function ddel(st,k){return tx(st,"readwrite",function(s){return s.delete(k)})}
 var writing=false,dirty=false,saveErr=null,waiters=[];
 function mirror(){try{localStorage.setItem("bsr_spiegel",JSON.stringify(D))}catch(e){}}
 function setSaved(st){var e=$("#saved");if(!e)return;e.hidden=false;e.className="synckn "+st;$("#savedT").textContent=st==="crit"?"Nicht gespeichert":st==="laeuft"?"Speichert …":"Gespeichert"}
-function save(){D.updated=Date.now();mirror();dirty=true;setSaved("laeuft");pump()}
+function save(){if(undoFn)undoAus();D.updated=Date.now();mirror();dirty=true;setSaved("laeuft");pump()}
 function pump(){if(writing||!dirty)return;writing=true;dirty=false;var c=JSON.parse(JSON.stringify(D));
   dput("data",c).then(function(){writing=false;if(saveErr){saveErr=null;errBanner("")}if(dirty){pump();return}setSaved("ok");var w=waiters;waiters=[];w.forEach(function(f){f()})})
   .catch(function(e){writing=false;dirty=true;saveErr=e;setSaved("crit");errBanner("Speichern auf dem Gerät fehlgeschlagen ("+(e&&e.name||e)+"). Die Texte sind als Kopie gesichert. Bitte sofort «Sicherung jetzt» machen.");setTimeout(pump,2000);var w=waiters;waiters=[];w.forEach(function(f){f()})})}
@@ -578,7 +578,7 @@ function team(){return SET.team||[]}
 /* Periodizität der Kontrolle: legt der SiBe im Kontrollplan fest (GVZ-Weisung 20.05 zu Ziff. 3.5.3); VKF 12-15 Ziff. 3.1 nennt kein Intervall */
 function periode(g){var gb=g?geb(g):null,n=parseInt(gb&&gb.pz,10);if(n>0)return n;n=parseInt(SET.intervall,10);return n>0?n:0}
 function kontrollStand(g){var gb=geb(g),r={voll:"",teil:"",n:0,tot:gb?gb.sto.length:0};if(!gb||!gb.sto.length)return r;
-  D.rundgaenge.forEach(function(R){if(R.geb.indexOf(g)<0||!R.begangen)return;var ts=gb.sto.map(function(st){return R.begangen[key(g,st)]||0}),n=ts.filter(Boolean).length;if(!n)return;
+  D.rundgaenge.forEach(function(R){if(R.geb.indexOf(g)<0||!R.begangen)return;var fv=R.voll&&R.voll[g];if(fv){var dv=dateToIso(new Date(fv));if(dv>r.voll)r.voll=dv;return}var ts=gb.sto.map(function(st){return R.begangen[key(g,st)]||0}),n=ts.filter(Boolean).length;if(!n)return;
     var d=dateToIso(new Date(Math.max.apply(null,ts)));if(n===gb.sto.length){if(d>r.voll)r.voll=d}else if(d>r.teil){r.teil=d;r.n=n}});
   if(r.teil<=r.voll){r.teil="";r.n=0}return r}
 function faellig(g){var iv=periode(g),k=kontrollStand(g),f={k:k,iv:iv,am:"",tage:null,st:""};if(!iv)return f;
@@ -887,7 +887,7 @@ function gebAusRundgang(g){var R=rgAktiv();if(!R||R.ende||R.geb.indexOf(g)<0)ret
   D.maengel=D.maengel.filter(function(m){return !(m.geb===g&&m.rg===R.id)});
   beh.forEach(function(m){m.status="offen";delete m.behobenAm;delete m.behobenVon;delete m.behobenBem;delete m.behobenRg});
   D.maengel.forEach(function(m){if(m.geb===g)delete R.checks[m.id]});
-  Object.keys(R.begangen).forEach(function(k){if(k.split("|")[0]===g)delete R.begangen[k]});
+  Object.keys(R.begangen).forEach(function(k){if(k.split("|")[0]===g)delete R.begangen[k]});if(R.voll)delete R.voll[g];
   R.geb=R.geb.filter(function(x){return x!==g});
   if(!R.geb.length){D.rundgaenge=D.rundgaenge.filter(function(r){return r!==R});if(D.versandOffen===R.id)delete D.versandOffen}
   save();go("home",{},true);
@@ -918,7 +918,7 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
     if(ung.length&&!confirm(ung.length+" offene Mängel sind noch nicht geprüft (noch vorhanden / behoben). Trotzdem abschliessen? Sie gelten dann als «noch vorhanden».")) break;
     ung.forEach(function(y){R.checks[y.id]="vorhanden"});if(!R.begangen[k])R.begangen[k]=Date.now();save();
     var sl=geb(V.g).sto.slice().sort(stoSort),nx=null;for(var j=0;j<sl.length;j++)if(!R.begangen[key(V.g,sl[j])]){nx=sl[j];break}
-    if(nx){toast("Weiter: "+nx);go("sto",{g:V.g,s:nx},true)}else{toast("Gebäude "+V.g+" fertig");history.back()}break;
+    if(nx){toast("Weiter: "+nx);go("sto",{g:V.g,s:nx},true)}else{(R.voll=R.voll||{})[V.g]=Date.now();save();toast("Gebäude "+V.g+" fertig");history.back()}break;
   case "ort":if(x){x.ort=b.getAttribute("data-v");$("#ortNeu").value="";save();render()}break;
   case "kat":V.kat=b.getAttribute("data-k");history.replaceState(V,"");render();break;
   case "punkt":if(x){var pp=punkt(b.getAttribute("data-c"));x.code=pp.c;x.prio=pp.p;x.frist=addDays(todayIso(),PRIO[pp.p].tage);delete x.text;save();render()}break;
@@ -982,7 +982,8 @@ function download(blob,name){var a=document.createElement("a");a.href=URL.create
 $("#fjson").addEventListener("change",function(){var f=this.files[0];this.value="";if(!f)return;var rd=new FileReader();rd.onload=function(){var o;try{o=JSON.parse(rd.result)}catch(e){toast("Datei ist keine gültige Sicherung");return}einlesen(o)};rd.readAsText(f)});
 function teamLink(){var m=location.hash.match(/[#&]team=([A-Za-z0-9_\-]+)/);if(!m)return false;
   try{var b=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var o=JSON.parse(new TextDecoder().decode(u));
-    if(!o||o.typ!=="bsr-team")throw new Error("falscher Typ");history.replaceState(V,"",location.pathname+location.search);einlesen(o);return true}
+    if(!o||o.typ!=="bsr-team")throw new Error("falscher Typ");history.replaceState(V,"",location.pathname+location.search);einlesen(o);
+    if(!(window.matchMedia&&matchMedia("(display-mode: standalone)").matches))toast("Eingerichtet: "+SET.team.length+" Personen. Du kannst dieses Fenster schliessen und die App wie gewohnt über das Symbol öffnen.",9000);return true}
   catch(e){history.replaceState(V,"",location.pathname+location.search);errBanner("Der Einrichtungs-Link konnte nicht gelesen werden. Bitte den Link nochmals vollständig öffnen.");return false}}
 addEventListener("hashchange",function(){if(D)teamLink()});
 function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o.team.filter(function(t){return t&&t[0]&&/@/.test(t[1]||"")});if(o.verantw)SET.verantw=o.verantw;if(Array.isArray(o.pruefer))SET.pruefer=o.pruefer.filter(Boolean);if("konto" in o)SET.konto=String(o.konto||"").trim();if("intervall" in o)SET.intervall=String(o.intervall||"");saveSet();toast(SET.team.length+" Personen fürs DETEC-Team eingelesen"+(pruefer().length?" · Kontrolleure: "+pruefer().join(", "):""),5000);render();return}
@@ -1006,7 +1007,9 @@ function updCheck(manuell){if(!navigator.onLine){if(manuell)toast("Kein Netz");r
   fetch("sw.js?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var m=t.match(/VERSION\s*=\s*'([^']+)'/);if(!m)return;
     if(m[1]!==APP_V){var b=$("#upd");b.querySelector("span").textContent="Neue Version verfügbar";b.hidden=false}else if(manuell)toast("Die App ist aktuell")}).catch(function(){if(manuell)toast("Update-Prüfung nicht möglich")})}
 $("#updBtn").addEventListener("click",function(){flushSave().then(function(){return SWREG?SWREG.update().catch(function(){}):null}).then(function(){setTimeout(function(){location.reload()},700)})});
-document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")pump();else{wake();updCheck()}});
+function frisch(){try{var st=JSON.parse(localStorage.getItem("bsr_set")||"null");if(st)Object.assign(SET,st)}catch(e){}
+  if(!D||writing||dirty)return;dget("data","main").then(function(d){if(d&&(d.updated||0)>(D.updated||0)&&!writing&&!dirty){D=d;render()}}).catch(function(){})}
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden")pump();else{frisch();wake();updCheck()}});
 addEventListener("pagehide",function(){pump()});
 
 /* ---------- Start ---------- */
@@ -1245,19 +1248,19 @@ function aufgabenMail(R,e){var fotos=[],summe=0,p=Promise.resolve();
   e.l.forEach(function(x){p=p.then(function(){var id=(x.fotos||[])[0];if(!id||summe>2400000)return;return kleinFoto(id).then(function(b){if(b&&summe+b.length<=2400000){summe+=b.length;fotos.push({id:x.id,cid:"f"+x.id,b:b})}})})});
   return p.then(function(){var td='style="padding:8px;border-bottom:1px solid #d2dadb;font:13px Arial,sans-serif;vertical-align:top"',farbe={s:"#b3122c",m:"#c45f00",n:"#2c7a52"};
     var vorname=String(e.name).split(" ")[0],neu=e.l.filter(function(x){return !x.zustGemeldet}).length;
-    var h='<div style="font:14px Arial,sans-serif;color:#1a1d21;max-width:760px"><p>Hallo '+esc(vorname)+'</p>'
+    var html=function(fl){return '<div style="font:14px Arial,sans-serif;color:#1a1d21;max-width:760px"><p>Hallo '+esc(vorname)+'</p>'
      +'<p>Beim Brandschutz-Rundgang '+esc(SET.areal||"")+(R?' vom <b>'+fDate(R.datum)+'</b>':'')+' wurden dir folgende Mängel zur Behebung zugewiesen'+(neu&&neu<e.l.length?' (<b>'+neu+' neu</b>, die übrigen sind noch offen)':'')+'. Verantwortlich bleibt die '+esc(verantw())+'.</p>'
      +'<table cellspacing="0" style="border-collapse:collapse;width:100%">'
-     +e.l.map(function(x){var f=fotos.filter(function(y){return y.id===x.id})[0];
-        return '<tr><td '+td+' width="190">'+(f?'<img src="cid:'+f.cid+'" width="180" style="display:block;border-radius:4px">':'<span style="color:#56687a">kein Foto</span>')+'</td><td '+td+'><b>'+mNr(x.nr)+' · '+esc(mText(x))+'</b>'+(!x.zustGemeldet?' <span style="background:#0b6e77;color:#fff;border-radius:3px;padding:1px 5px;font-size:11px">neu</span>':'')
+     +e.l.map(function(x){var f=fl.filter(function(y){return y.id===x.id})[0];
+        return '<tr><td '+td+' width="190">'+(f?'<img src="cid:'+f.cid+'" width="180" style="display:block;border-radius:4px">':'<span style="color:#56687a">'+((x.fotos||[]).length?'Foto im PDF-Bericht':'kein Foto')+'</span>')+'</td><td '+td+'><b>'+mNr(x.nr)+' · '+esc(mText(x))+'</b>'+(!x.zustGemeldet?' <span style="background:#0b6e77;color:#fff;border-radius:3px;padding:1px 5px;font-size:11px">neu</span>':'')
          +'<br>Gebäude <b>'+esc(x.geb)+'</b> · '+esc(x.sto)+' · '+esc(x.ort||"–")
          +'<br>Priorität <b style="color:'+farbe[x.prio]+'">'+(PRIO[x.prio]||PRIO.m).l+'</b> · Frist '+(ueberfaellig(x)?'<b style="color:#b3122c">'+fristLang(x)+'</b>':fristLang(x))
          +(x.bem?'<br><i style="color:#56687a">'+esc(x.bem)+'</i>':'')+'</td></tr>'}).join("")+'</table>'
      +'<p>Wenn ein Mangel behoben ist: bitte kurz auf diese Mail antworten, am besten mit einem Foto danach. Die '+esc(verantw())+' trägt ihn dann in der App als behoben ein.</p>'
-     +'<p style="font-size:12px;color:#56687a">Automatisch erstellt von der Brandschutz-Rundgang-App (DETEC Facility Services). Fristen sind interne Festlegungen von DETEC.</p><p>'+esc(SET.name||"")+'</p></div>';
-    var att=fotos.map(function(f){return {"@odata.type":"#microsoft.graph.fileAttachment",name:mNr((mById(f.id)||{}).nr||0)+".jpg",contentType:"image/jpeg",contentBytes:f.b,isInline:true,contentId:f.cid}});
+     +'<p style="font-size:12px;color:#56687a">Automatisch erstellt von der Brandschutz-Rundgang-App (DETEC Facility Services). Fristen sind interne Festlegungen von DETEC.</p><p>'+esc(SET.name||"")+'</p></div>'};
     var titel="Brandschutz-Rundgang "+fDate(R?R.datum:todayIso())+" – deine Aufgaben ("+e.l.length+")";
-    return graph("POST","/me/sendMail",{message:{subject:titel,body:{contentType:"HTML",content:h},toRecipients:an(e.mail),attachments:att},saveToSentItems:true})
+    var senden=function(fl){return graph("POST","/me/sendMail",{message:{subject:titel,body:{contentType:"HTML",content:html(fl)},toRecipients:an(e.mail),attachments:fl.map(function(f){return {"@odata.type":"#microsoft.graph.fileAttachment",name:mNr((mById(f.id)||{}).nr||0)+".jpg",contentType:"image/jpeg",contentBytes:f.b,isInline:true,contentId:f.cid}})},saveToSentItems:true})};
+    return senden(fotos).catch(function(err){if((err&&err.login)||!fotos.length||!navigator.onLine)throw err;return senden([])})
       .then(function(){e.l.forEach(function(x){x.zustGemeldet=true})})})}
 function aufgabenSenden(R,ov){if(SET.taskMail===false)return Promise.resolve({ok:0,fehler:[]});var gr=aufgabenGruppen(),ok=0,fehler=[],p=Promise.resolve();
   gr.forEach(function(e){p=p.then(function(){ov.querySelector("span").textContent="Aufgaben an "+e.name+" …";return aufgabenMail(R,e).then(function(){ok++}).catch(function(err){if(err&&err.login)throw err;fehler.push(e.name+": "+(err&&err.message||err))})})});
