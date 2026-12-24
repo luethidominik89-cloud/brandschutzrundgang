@@ -53,7 +53,7 @@ h2{font:700 1rem Archivo,"Segoe UI",Arial,sans-serif;color:var(--pet);margin:6px
  <th data-k="nr">Nr.</th><th data-k="geb">Gebäude</th><th data-k="sto">Stockwerk</th><th data-k="ort">Standort</th><th data-k="t">Feststellung</th><th data-k="z">Zuständig</th><th data-k="p">Priorität</th><th data-k="fr">Frist</th><th data-k="er">Erfasst</th>
 </tr></thead><tbody id="tb"></tbody></table></div>
 <h2>Stand pro Gebäude</h2>
-<div class="box"><table><thead><tr><th>Gebäude</th><th>Letzte Kontrolle</th><th>Offen</th><th>Sofort</th><th>Überfällig</th></tr></thead><tbody id="tg"></tbody></table></div>
+<div class="box"><table><thead><tr><th>Gebäude</th><th>Letzte Kontrolle</th><th>Nächste Kontrolle</th><th>Offen</th><th>Sofort</th><th>Überfällig</th></tr></thead><tbody id="tg"></tbody></table></div>
 <div id="behWrap" hidden><h2>Im letzten Rundgang behoben</h2><div class="box"><table><thead><tr><th>Nr.</th><th>Gebäude</th><th>Stockwerk</th><th>Standort</th><th>Feststellung</th><th>Bemerkung</th></tr></thead><tbody id="tbh"></tbody></table></div></div>
 <p class="fuss">Fotos und Details stehen in den PDF-Berichten pro Gebäude. Prioritäten und Fristen sind interne Festlegungen von DETEC Facility Services. Grundlage: VKF-Brandschutzrichtlinie 12-15, Ziff. 3.1 und 4.2.</p>
 </main>
@@ -80,7 +80,7 @@ function init(o){/* o: {a:areal,s:stand(ms),h:heute iso,r:[datum,von,[geb]],g:[[
   o.g.map(function(x){return x[0]}).sort(nat).forEach(function(g){var op=document.createElement("option");op.value=g;op.textContent="Gebäude "+g;$("#fg").appendChild(op)});
   var gt=o.g.slice().sort(function(a,b){return nat(a[0],b[0])});
   $("#tg").innerHTML=gt.map(function(g){var l=D.M.filter(function(x){return x.geb===g[0]}),u=l.filter(ueb).length;
-    return '<tr><td><b>'+esc(g[0])+'</b></td><td>'+fD(g[1])+'</td><td class="mono">'+l.length+'</td><td class="mono">'+l.filter(function(x){return x.p==="s"}).length+'</td><td class="mono'+(u?' ueb':'')+'">'+u+'</td></tr>'}).join("");
+    return '<tr><td><b>'+esc(g[0])+'</b></td><td>'+esc(g[4]||fD(g[1]))+'</td><td'+(g[3]==="ueber"||g[3]==="nie"?' class="ueb"':'')+'>'+(g[3]==="nie"?"fällig":g[2]?fD(g[2])+(g[3]==="ueber"?" (überfällig)":""):"–")+'</td><td class="mono">'+l.length+'</td><td class="mono">'+l.filter(function(x){return x.p==="s"}).length+'</td><td class="mono'+(u?' ueb':'')+'">'+u+'</td></tr>'}).join("");
   if(o.b&&o.b.length){$("#behWrap").hidden=false;$("#tbh").innerHTML=o.b.map(function(r){return '<tr><td class="mono">M'+String(r[0]).padStart(3,"0")+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td>'+esc(r[3]||"–")+'</td><td>'+esc(r[4])+'</td><td>'+esc(r[5]||"")+'</td></tr>'}).join("")}
   zeichne()}
 function kennzahlen(){var M=D.M,f=$("#fp").value,u=$("#fu").value;
