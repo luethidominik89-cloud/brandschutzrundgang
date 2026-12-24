@@ -501,7 +501,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v13";
+var APP_V="bsr-v14";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -830,6 +830,7 @@ function vMehr(m){head("Mehr","Einstellungen und Sicherung",false);var neu=D.upd
   +'<details class="info"><summary>Einrichtung (nur IT)</summary><label class="f">Anwendungs-ID (Client-ID)<input type="text" data-set="clientId" value="'+esc(SET.clientId)+'"></label><p class="hint">Weiterleitungs-URI: '+esc(msRedirect())+'</p></details></div>'
   +'<div class="card"><h2>Zuständigkeiten</h2><label class="f">Verantwortlich (bleibt immer, auch bei Drittfirmen)<input type="text" data-set="verantw" value="'+esc(verantw())+'"></label>'
   +'<label class="f">DETEC-Team für die Schnellauswahl – eine Person pro Zeile: Name, E-Mail, Funktion<textarea id="teamTa" rows="7">'+esc(team().map(function(t){return t.filter(Boolean).join(", ")}).join("\n"))+'</textarea></label>'
+  +'<label class="f">Einrichtungs-Link einfügen (aus der Mail)<input type="text" id="tlIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…#team=…"></label><button class="btn" data-act="tlPaste" style="margin-bottom:12px">Link übernehmen</button>'
   +'<label class="check"><input type="checkbox" data-set="taskMail"'+(SET.taskMail!==false?" checked":"")+'> <span>Zuständige erhalten nach dem Rundgang eine Mail mit ihren Aufgaben</span></label></div>'
   +'<div class="list"><button class="item" data-go="gebv"><div class="t"><b>Gebäude und Stockwerke</b><span>'+D.gebaeude.length+' Gebäude</span></div><span class="chev">›</span></button>'
   +'<button class="item" data-go="orte"><div class="t"><b>Gelernte Standorte</b><span>umbenennen oder löschen</span></div><span class="chev">›</span></button></div>'
@@ -950,6 +951,8 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "teilen":teilen();break;
   case "rgEnde":var R3=rgAktiv();if(R3&&confirm("Rundgang vom "+fDate(R3.datum)+" abschliessen?")){R3.ende=Date.now();save();toast("Rundgang abgeschlossen");go("home",{},true)}break;
   case "backup":sicherung();break;
+  case "tlPaste":var tv=($("#tlIn")||{}).value||"";if(!tv.trim()){toast("Bitte zuerst den Link aus der Mail einfügen");break}
+    try{einlesen(teamAus(tv))}catch(e){toast("Der Link ist unvollständig oder ungültig – bitte ganz kopieren",6000)}break;
   case "upd":updCheck(true);break;
   case "ortEdit":V.ortEdit=!V.ortEdit;render();break;
   case "ortChipDel":if(!x)break;var ck2=key(x.geb,x.sto),cv=b.getAttribute("data-v");if(!confirm("Standort «"+cv+"» aus der Auswahl löschen?"))break;
@@ -980,10 +983,13 @@ function sicherung(){flushSave().then(function(){return dall("photos")}).then(fu
   if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:name}).then(fertig).catch(function(err){if(err&&err.name==="AbortError")return;download(blob,name);fertig()});else{download(blob,name);fertig()}})}
 function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000)}
 $("#fjson").addEventListener("change",function(){var f=this.files[0];this.value="";if(!f)return;var rd=new FileReader();rd.onload=function(){var o;try{o=JSON.parse(rd.result)}catch(e){toast("Datei ist keine gültige Sicherung");return}einlesen(o)};rd.readAsText(f)});
-function teamLink(){var m=location.hash.match(/[#&]team=([A-Za-z0-9_\-]+)/);if(!m)return false;
-  try{var b=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var o=JSON.parse(new TextDecoder().decode(u));
-    if(!o||o.typ!=="bsr-team")throw new Error("falscher Typ");history.replaceState(V,"",location.pathname+location.search);einlesen(o);
-    if(!(window.matchMedia&&matchMedia("(display-mode: standalone)").matches))toast("Eingerichtet: "+SET.team.length+" Personen. Du kannst dieses Fenster schliessen und die App wie gewohnt über das Symbol öffnen.",9000);return true}
+function teamAus(txt){txt=String(txt||"").replace(/\s+/g,"");var m=txt.match(/[#&]team=([A-Za-z0-9_\-]+)/)||txt.match(/^([A-Za-z0-9_\-]{40,})$/);if(!m)throw new Error("kein Link");
+  var b=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);var o=JSON.parse(new TextDecoder().decode(u));
+  if(!o||o.typ!=="bsr-team"||!Array.isArray(o.team))throw new Error("falscher Typ");return o}
+function alsApp(){return !!((window.matchMedia&&matchMedia("(display-mode: standalone)").matches)||navigator.standalone)}
+function teamLink(){if(!/[#&]team=/.test(location.hash))return false;
+  try{var o=teamAus(location.hash);history.replaceState(V,"",location.pathname+location.search);einlesen(o);
+    if(!alsApp())setTimeout(function(){alert("In diesem Browser-Fenster eingerichtet: "+SET.team.length+" Personen.\n\nBitte prüfen: Die App über ihr Symbol öffnen, dann «Mehr» › «Zuständigkeiten». Stehen dort die Personen, ist alles erledigt.\n\nSteht dort nichts: Den Link in der Mail kopieren und in der App an derselben Stelle bei «Einrichtungs-Link einfügen» einsetzen.")},400);return true}
   catch(e){history.replaceState(V,"",location.pathname+location.search);errBanner("Der Einrichtungs-Link konnte nicht gelesen werden. Bitte den Link nochmals vollständig öffnen.");return false}}
 addEventListener("hashchange",function(){if(D)teamLink()});
 function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o.team.filter(function(t){return t&&t[0]&&/@/.test(t[1]||"")});if(o.verantw)SET.verantw=o.verantw;if(Array.isArray(o.pruefer))SET.pruefer=o.pruefer.filter(Boolean);if("konto" in o)SET.konto=String(o.konto||"").trim();if("intervall" in o)SET.intervall=String(o.intervall||"");saveSet();toast(SET.team.length+" Personen fürs DETEC-Team eingelesen"+(pruefer().length?" · Kontrolleure: "+pruefer().join(", "):""),5000);render();return}
