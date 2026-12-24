@@ -45,11 +45,12 @@ h2{font:700 1rem Archivo,"Segoe UI",Arial,sans-serif;color:var(--pet);margin:6px
  <input type="search" id="q" placeholder="Suchen: Gebäude, Standort, Mangel, Nummer …" aria-label="Suchen">
  <select id="fg" aria-label="Gebäude"><option value="">Alle Gebäude</option></select>
  <select id="fp" aria-label="Priorität"><option value="">Alle Prioritäten</option><option value="s">Sofort</option><option value="m">Mittel</option><option value="n">Niedrig</option></select>
+ <select id="fz" aria-label="Zuständig"><option value="">Alle Zuständigen</option></select>
  <select id="fu" aria-label="Frist"><option value="">Alle Fristen</option><option value="u">Nur überfällig</option></select>
  <button type="button" id="reset">Filter zurücksetzen</button><span class="anz" id="anz"></span>
 </div>
 <div class="box"><table><thead><tr>
- <th data-k="nr">Nr.</th><th data-k="geb">Gebäude</th><th data-k="sto">Stockwerk</th><th data-k="ort">Standort</th><th data-k="t">Feststellung</th><th data-k="p">Priorität</th><th data-k="fr">Frist</th><th data-k="er">Erfasst</th>
+ <th data-k="nr">Nr.</th><th data-k="geb">Gebäude</th><th data-k="sto">Stockwerk</th><th data-k="ort">Standort</th><th data-k="t">Feststellung</th><th data-k="z">Zuständig</th><th data-k="p">Priorität</th><th data-k="fr">Frist</th><th data-k="er">Erfasst</th>
 </tr></thead><tbody id="tb"></tbody></table></div>
 <h2>Stand pro Gebäude</h2>
 <div class="box"><table><thead><tr><th>Gebäude</th><th>Letzte Kontrolle</th><th>Offen</th><th>Sofort</th><th>Überfällig</th></tr></thead><tbody id="tg"></tbody></table></div>
@@ -73,7 +74,9 @@ function laden(){var h=location.hash.slice(1),m=h.match(/(?:^|&)d=([^&]+)/);if(!
 function init(o){/* o: {a:areal,s:stand(ms),h:heute iso,r:[datum,von,[geb]],g:[[geb,letzteKontrolle]],m:[[nr,geb,sto,ort,text,prio,frist,erfasst,bem]],b:[[nr,geb,sto,ort,text,bem]]} */
   D=o;HEUTE=o.h;var d=new Date(o.s);
   $("#sub").textContent=(o.a||"")+" · Stand "+fD(o.h)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+(o.r?" · Rundgang "+fD(o.r[0])+" ("+o.r[1]+"), Gebäude "+o.r[2].join(", "):"");
-  D.M=o.m.map(function(r){return {nr:r[0],geb:r[1],sto:r[2],ort:r[3],t:r[4],p:r[5],fr:r[6],er:r[7],bem:r[8]||""}});
+  D.M=o.m.map(function(r){return {nr:r[0],geb:r[1],sto:r[2],ort:r[3],t:r[4],p:r[5],fr:r[6],er:r[7],bem:r[8]||"",z:r[9]||""}});
+  var zs={};D.M.forEach(function(x){if(x.z)zs[x.z]=1});var v=o.v||"Hauswartung";
+  [["-","Nicht zugewiesen ("+v+")"]].concat(Object.keys(zs).sort(nat).map(function(z){return [z,z]})).forEach(function(z){var op=document.createElement("option");op.value=z[0];op.textContent=z[1];$("#fz").appendChild(op)});
   o.g.map(function(x){return x[0]}).sort(nat).forEach(function(g){var op=document.createElement("option");op.value=g;op.textContent="Gebäude "+g;$("#fg").appendChild(op)});
   var gt=o.g.slice().sort(function(a,b){return nat(a[0],b[0])});
   $("#tg").innerHTML=gt.map(function(g){var l=D.M.filter(function(x){return x.geb===g[0]}),u=l.filter(ueb).length;
@@ -83,19 +86,19 @@ function init(o){/* o: {a:areal,s:stand(ms),h:heute iso,r:[datum,von,[geb]],g:[[
 function kennzahlen(){var M=D.M,f=$("#fp").value,u=$("#fu").value;
   var k=[["",M.length,"Offen total",""],["s",M.filter(function(x){return x.p==="s"}).length,"Sofort","rot"],["u",M.filter(ueb).length,"Überfällig","rot"],["b",(D.b||[]).length,"Im Rundgang behoben","gruen"]];
   $("#kz").innerHTML=k.map(function(x){var on=(x[0]===""&&!f&&!u)||(x[0]==="s"&&f==="s")||(x[0]==="u"&&u==="u");return '<button class="k '+x[3]+(on?" on":"")+'" data-k="'+x[0]+'"><b>'+x[1]+'</b><span>'+x[2]+'</span></button>'}).join("")}
-function zeichne(){kennzahlen();var q=$("#q").value.trim().toLowerCase(),g=$("#fg").value,p=$("#fp").value,u=$("#fu").value;
-  var L=D.M.filter(function(x){if(g&&x.geb!==g)return false;if(p&&x.p!==p)return false;if(u&&!ueb(x))return false;
-    if(q){var s=("m"+String(x.nr).padStart(3,"0")+" "+x.geb+" "+x.sto+" "+x.ort+" "+x.t+" "+x.bem+" "+PR[x.p]).toLowerCase();return q.split(/\s+/).every(function(w){return s.indexOf(w)>=0})}return true});
+function zeichne(){kennzahlen();var q=$("#q").value.trim().toLowerCase(),zf=$("#fz").value,g=$("#fg").value,p=$("#fp").value,u=$("#fu").value;
+  var L=D.M.filter(function(x){if(g&&x.geb!==g)return false;if(zf==="-"&&x.z)return false;if(zf&&zf!=="-"&&x.z!==zf)return false;if(p&&x.p!==p)return false;if(u&&!ueb(x))return false;
+    if(q){var s=("m"+String(x.nr).padStart(3,"0")+" "+x.geb+" "+x.sto+" "+x.ort+" "+x.t+" "+x.bem+" "+x.z+" "+PR[x.p]).toLowerCase();return q.split(/\s+/).every(function(w){return s.indexOf(w)>=0})}return true});
   var k=SORT.k,dir=SORT.dir;
   L.sort(function(a,b){var r=0;if(k==="nr")r=a.nr-b.nr;else if(k==="geb")r=nat(a.geb,b.geb)||stoW(b.sto)-stoW(a.sto);else if(k==="sto")r=stoW(a.sto)-stoW(b.sto);
     else if(k==="p")r=ORD[a.p]-ORD[b.p]||(a.fr||"").localeCompare(b.fr||"");else if(k==="fr")r=(a.p==="s"?a.er:a.fr||"").localeCompare(b.p==="s"?b.er:b.fr||"");else if(k==="er")r=(a.er||"").localeCompare(b.er||"");else r=nat(a[k]||"",b[k]||"");
     return (r||a.nr-b.nr)*dir});
   document.querySelectorAll("th[data-k]").forEach(function(t){t.className=t.getAttribute("data-k")===k?(dir>0?"s1":"s2"):""});
   $("#anz").textContent=L.length+" von "+D.M.length+" Mängeln";
-  $("#tb").innerHTML=L.length?L.map(function(x){return '<tr><td class="mono">M'+String(x.nr).padStart(3,"0")+'</td><td><b>'+esc(x.geb)+'</b></td><td>'+esc(x.sto)+'</td><td>'+esc(x.ort||"–")+'</td><td>'+esc(x.t)+(x.bem?'<span class="bem">'+esc(x.bem)+'</span>':'')+'</td><td class="p '+x.p+'">'+PR[x.p]+'</td><td'+(ueb(x)?' class="ueb"':'')+'>'+esc(frist(x))+'</td><td class="mono">'+fD(x.er)+'</td></tr>'}).join(""):'<tr><td colspan="8" class="leer">Keine Mängel für diese Suche.</td></tr>'}
+  $("#tb").innerHTML=L.length?L.map(function(x){return '<tr><td class="mono">M'+String(x.nr).padStart(3,"0")+'</td><td><b>'+esc(x.geb)+'</b></td><td>'+esc(x.sto)+'</td><td>'+esc(x.ort||"–")+'</td><td>'+esc(x.t)+(x.bem?'<span class="bem">'+esc(x.bem)+'</span>':'')+'</td><td>'+esc(x.z||"–")+'</td><td class="p '+x.p+'">'+PR[x.p]+'</td><td'+(ueb(x)?' class="ueb"':'')+'>'+esc(frist(x))+'</td><td class="mono">'+fD(x.er)+'</td></tr>'}).join(""):'<tr><td colspan="9" class="leer">Keine Mängel für diese Suche.</td></tr>'}
 document.querySelector("thead").addEventListener("click",function(e){var t=e.target.closest("th[data-k]");if(!t)return;var k=t.getAttribute("data-k");SORT.dir=SORT.k===k?-SORT.dir:1;SORT.k=k;zeichne()});
-["#q","#fg","#fp","#fu"].forEach(function(s){$(s).addEventListener("input",zeichne)});
-$("#reset").addEventListener("click",function(){$("#q").value="";$("#fg").value="";$("#fp").value="";$("#fu").value="";zeichne()});
+["#q","#fg","#fz","#fp","#fu"].forEach(function(s){$(s).addEventListener("input",zeichne)});
+$("#reset").addEventListener("click",function(){$("#q").value="";$("#fg").value="";$("#fz").value="";$("#fp").value="";$("#fu").value="";zeichne()});
 $("#kz").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;var k=b.getAttribute("data-k");
   if(k==="")$("#fp").value=$("#fu").value="";if(k==="s"){$("#fp").value="s";$("#fu").value=""}if(k==="u"){$("#fu").value="u";$("#fp").value=""}if(k==="b"){$("#behWrap").scrollIntoView({behavior:"smooth"});return}zeichne()});
 try{laden().then(init).catch(function(e){$("#fehler").hidden=false;$("#fehler").textContent="Die Übersicht konnte nicht gelesen werden: "+e.message;$("#sub").textContent=""})}

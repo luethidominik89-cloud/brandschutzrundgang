@@ -374,6 +374,11 @@ label.check input{width:24px;height:24px;flex:none}
 .gebrow .item{flex:1;min-width:0}
 .gebrow .xdel{flex:none;width:52px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--crit);font-size:1.5rem;cursor:pointer}
 
+.mg .zu{display:block;color:var(--accent);font-weight:600;font-size:.88rem;margin-top:2px}
+.card.gv .chips{margin-top:8px}
+.linkbtn.rot{color:var(--crit)}
+.chip.locked{color:var(--ink-soft,#56687a);background:var(--surface-2,#eef2f2);border-style:dashed}
+#mfz{margin-top:8px}
 </style>
 </head>
 <body>
@@ -477,7 +482,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v8";
+var APP_V="bsr-v9";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -495,7 +500,8 @@ function stoSort(a,b){return STO_ORD(b)-STO_ORD(a)}
 function key(g,s){return g+"|"+s}
 
 /* ---------- Zustand ---------- */
-var D=null,SET={name:"",areal:"Industriepark Neuhegi Oberwinterthur",nina:"",pdfAn:"",clientId:"",msUser:"",msName:"",gross:true,lastBackup:0},PH=new Map(),V={v:"home"};
+var TEAM0=[];
+var D=null,SET={name:"",areal:"Industriepark Neuhegi Oberwinterthur",nina:"",pdfAn:"",clientId:"",msUser:"",msName:"",gross:true,lastBackup:0,team:TEAM0,verantw:"Hauswartung SGI",taskMail:true},PH=new Map(),V={v:"home"};
 function leer(){return {id:"main",areal:"",gebaeude:[],orte:{},maengel:[],rundgaenge:[],seq:1,updated:0}}
 
 /* ---------- IndexedDB ---------- */
@@ -549,6 +555,22 @@ function mById(id){for(var i=0;i<D.maengel.length;i++)if(D.maengel[i].id===id)re
 function offene(f){return D.maengel.filter(function(m){return m.status==="offen"&&(!f||f(m))})}
 function ueberfaellig(m){return m.status==="offen"&&m.frist&&m.frist<todayIso()}
 function mText(m){var p=punkt(m.code);return m.text||(p?p.t:"")}
+function team(){return SET.team||[]}
+function verantw(){return SET.verantw||"Hauswartung SGI"}
+function zustText(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?z.name+" (Drittfirma)":z.name}
+function zustLang(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?"Ausführung: "+z.name+" (Drittfirma) · verantwortlich: "+verantw():"Zuständig: "+z.name+" (DETEC)"}
+function zustHtml(x,titel){var z=x.zust||null,dr=z&&z.typ==="dritt";
+  var h='<div class="card"><h2>'+titel+'</h2><div class="chips">'
+   +'<button class="chip'+(!z?" on":"")+'" data-act="zuKeine">'+esc(verantw())+' (selbst)</button>'
+   +(team().length?'':'<span class="hint">DETEC-Team noch nicht eingetragen (Mehr › Zuständigkeiten)</span>')+team().map(function(t,i){return '<button class="chip'+(z&&z.typ==="detec"&&z.mail===t[1]?" on":"")+'" data-act="zuTeam" data-i="'+i+'">'+esc(t[0])+'</button>'}).join("")
+   +'<button class="chip'+(dr?" on":"")+'" data-act="zuDritt">Drittfirma …</button></div>';
+  if(dr)h+='<label class="f">Name der Drittfirma<input type="text" id="drittName" list="drittListe" placeholder="z. B. Brandschutz Muster AG" value="'+esc(z.name||"")+'"></label><datalist id="drittListe">'+(D.dritt||[]).map(function(n){return '<option value="'+esc(n)+'">'}).join("")+'</datalist>'
+   +'<p class="hint">Drittfirmen erhalten keine Mail. Verantwortlich bleibt die '+esc(verantw())+'.</p>';
+  else if(z)h+='<p class="hint">'+esc(z.name)+' erhält nach dem Rundgang eine Mail mit seinen Aufgaben. Verantwortlich bleibt die '+esc(verantw())+'.</p>';
+  else h+='<p class="hint">Wer behebt den Mangel? Ohne Auswahl bleibt er bei der '+esc(verantw())+'.</p>';
+  return h+'</div>'}
+function zustBinden(x){var dn=$("#drittName");if(!dn)return;dn.addEventListener("change",function(){var v=dn.value.trim();x.zust.name=v;x.zust.am=new Date().toISOString();x.zustGemeldet=false;
+  if(v){D.dritt=D.dritt||[];if(D.dritt.map(function(y){return y.toLowerCase()}).indexOf(v.toLowerCase())<0)D.dritt.push(v)}save()})}
 function orteVon(g,s){return (D.orte[key(g,s)]||[]).slice().sort(natSort)}
 function lerneOrt(g,s,o){o=String(o||"").trim();if(!o)return;var k=key(g,s),a=D.orte[k]||(D.orte[k]=[]);if(a.map(function(x){return x.toLowerCase()}).indexOf(o.toLowerCase())<0)a.push(o)}
 function prioCls(m){return (PRIO[m.prio]||PRIO.m).cls}
@@ -609,12 +631,12 @@ function vGebWahl(m){var R=rgAktiv();head(R?"Gebäude hinzufügen":"Neuer Rundga
 function vGeb(m){var R=rgAktiv(),g=V.g,gb=geb(g);if(!gb){go("home",{},true);return}head("Gebäude "+g,"Stockwerk antippen",true);
   var h='<div class="list">'+gb.sto.slice().sort(stoSort).map(function(s){var k=key(g,s),o=offene(function(x){return x.geb===g&&x.sto===s}).length,b=R&&R.begangen[k];
     return '<button class="item" data-go="sto" data-g="'+esc(g)+'" data-s="'+esc(s)+'"><div class="snr">'+esc(s)+'</div><div class="t"><b>'+esc(s)+'</b><span>'+(b?"kontrolliert "+fZeit(b).slice(11):"noch nicht kontrolliert")+'</span></div>'+(o?'<span class="dot gelb">'+o+'</span>':'')+(b?'<span class="okh">✓</span>':'')+'<span class="chev">›</span></button>'}).join("")+'</div>'
-   +'<button class="btn" data-act="stoDazu" data-g="'+esc(g)+'">+ Stockwerk ergänzen</button>';
+   +'<div class="row"><button class="btn" data-act="stoDazu" data-g="'+esc(g)+'">+ Stockwerk ergänzen</button><button class="btn" data-go="gebv">Stockwerke löschen</button></div>';
   m.innerHTML=h}
 function mKarte(m,mitAktion){var p=punkt(m.code),R=rgAktiv(),ck=R&&R.checks[m.id];
   return '<div class="mg '+prioCls(m)+(ueberfaellig(m)?" ueber":"")+'"><div class="mgk"><span class="nr">'+mNr(m.nr)+'</span><span class="pill '+prioCls(m)+'">'+esc((PRIO[m.prio]||PRIO.m).l)+'</span>'+(ueberfaellig(m)?'<span class="pill ueb">überfällig</span>':'')+'</div>'
    +'<div class="mgb" data-go="mdet" data-id="'+m.id+'">'+((m.fotos||[]).length?'<div class="ph mini"><img data-ph="'+m.fotos[0]+'" alt=""></div>':'<div class="ph mini leer"></div>')
-   +'<div class="t"><b>'+esc(mText(m))+'</b><span>'+esc(m.ort||"Standort offen")+' · erfasst '+fDate(m.erfasst)+'</span>'+(m.bem?'<span class="bem">'+esc(m.bem)+'</span>':'')+'</div></div>'
+   +'<div class="t"><b>'+esc(mText(m))+'</b><span>'+esc(m.ort||"Standort offen")+' · erfasst '+fDate(m.erfasst)+'</span>'+(m.bem?'<span class="bem">'+esc(m.bem)+'</span>':'')+(m.zust&&m.zust.name?'<span class="zu">→ '+esc(zustText(m))+'</span>':'')+'</div></div>'
    +(mitAktion?'<div class="seg s2"><button data-act="ckVorh" data-id="'+m.id+'"'+(ck==="vorhanden"?' data-on="mangel"':'')+'>Noch vorhanden</button><button data-act="ckBeh" data-id="'+m.id+'"'+(ck==="behoben"?' data-on="ok"':'')+'>Behoben ✓</button></div>':'')+'</div>'}
 function vSto(m){var R=rgAktiv(),g=V.g,s=V.s,k=key(g,s);head("Gebäude "+g+" · "+s,R?"Rundgang "+fDate(R.datum):"",true);
   var o=offene(function(x){return x.geb===g&&x.sto===s}).sort(function(a,b){return a.nr-b.nr});
@@ -646,19 +668,22 @@ function vErf(m){var x=mById(V.id);if(!x){go("home",{},true);return}head(x.neu?"
    +'<div class="row"><button class="btn" data-act="cam">📷 Foto aufnehmen</button><button class="btn" data-act="gal">Aus Galerie</button></div></div>';
   h+='<div class="card"><h2>5. Bemerkung (freiwillig)</h2><textarea id="bem" rows="3" placeholder="'+(x.code==="SO9"?"Bitte beschreiben, was nicht in Ordnung ist":"z. B. Mieter informiert")+'">'+esc(x.bem||"")+'</textarea>'
    +'<label class="check"><input type="checkbox" id="vorOrt"'+(x.vorOrt?" checked":"")+'> <span>Mangel wurde vor Ort sofort behoben</span></label></div>';
+  h+=zustHtml(x,"6. Wer behebt? (freiwillig)");
   h+='<button class="btn pri big" data-act="erfFertig">'+(x.neu?"Mangel speichern":"Fertig")+'</button>';
   if(x.neu)h+='<button class="btn warn" data-act="erfAbbr">Abbrechen</button>';
   if(x.alt)h+='<p class="hint">Aus alter App übernommen: «'+esc(x.alt)+'»</p>';
   m.innerHTML=h;
   var on=$("#ortNeu");on.addEventListener("change",function(){var v=on.value.trim();if(v){x.ort=v;save()}});
   $("#bem").addEventListener("input",function(){x.bem=this.value;save()});
-  $("#vorOrt").addEventListener("change",function(){x.vorOrt=this.checked;save()})}
+  $("#vorOrt").addEventListener("change",function(){x.vorOrt=this.checked;save()});zustBinden(x)}
 function neuerMangel(g,s){var R=rgAktiv(),x={id:uid(),nr:0,geb:g,sto:s,ort:"",code:"",prio:"m",frist:addDays(todayIso(),14),bem:"",fotos:[],fotosNach:[],status:"entwurf",erfasst:new Date().toISOString(),von:SET.name||"",rg:R?R.id:"",neu:true};
   D.maengel.push(x);save();return x}
 function erfFertig(x){var on=$("#ortNeu");if(on&&on.value.trim())x.ort=on.value.trim();
   if(!x.ort){toast("Bitte zuerst den Standort wählen oder eintippen");return}
   if(!x.code){toast("Bitte auswählen, was nicht in Ordnung ist");return}
   if(x.code==="SO9"&&!String(x.bem||"").trim()){toast("Bitte in der Bemerkung beschreiben, was nicht in Ordnung ist");return}
+  var dn=$("#drittName");if(dn&&x.zust)x.zust.name=dn.value.trim();
+  if(x.zust&&x.zust.typ==="dritt"&&!x.zust.name){toast("Bitte den Namen der Drittfirma eintragen");return}
   if(!(x.fotos||[]).length&&!confirm("Noch kein Foto. Trotzdem speichern?"))return;
   lerneOrt(x.geb,x.sto,x.ort);
   if(x.neu){x.nr=D.seq++;delete x.neu;x.status="offen";var R=rgAktiv();if(R){x.rg=R.id;R.checks[x.id]="vorhanden"}}
@@ -666,24 +691,27 @@ function erfFertig(x){var on=$("#ortNeu");if(on&&on.value.trim())x.ort=on.value.
   save();toast(mNr(x.nr)+" gespeichert");history.back()}
 
 /* ---------- Mängel-Liste ---------- */
-function vMaengel(m){head("Offene Mängel",SET.areal||"",false);var f=V.f||"",g=V.g||"";
-  var list=offene(function(x){return (!g||x.geb===g)&&(f!=="ueber"||ueberfaellig(x))&&(f!=="sofort"||x.prio==="s")});
+function vMaengel(m){head("Offene Mängel",SET.areal||"",false);var f=V.f||"",g=V.g||"",zf=V.z||"";
+  var zOk=function(x){if(!zf)return true;if(zf==="-")return !(x.zust&&x.zust.name);return zustText(x)===zf};
+  var list=offene(function(x){return (!g||x.geb===g)&&(f!=="ueber"||ueberfaellig(x))&&(f!=="sofort"||x.prio==="s")&&zOk(x)});
+  var zn={};offene().forEach(function(x){var t=zustText(x);if(t)zn[t]=(zn[t]||0)+1});
   list.sort(function(a,b){return natSort(a.geb,b.geb)||stoSort(a.sto,b.sto)||a.nr-b.nr});
   var gebs=D.gebaeude.map(function(x){return x.nr}).sort(natSort);
   var h='<div class="chips"><button class="chip'+(!f?" on":"")+'" data-act="mf" data-v="">Alle</button><button class="chip'+(f==="sofort"?" on":"")+'" data-act="mf" data-v="sofort">Sofort</button><button class="chip'+(f==="ueber"?" on":"")+'" data-act="mf" data-v="ueber">Überfällig</button></div>'
-   +'<select id="mfg"><option value="">Alle Gebäude</option>'+gebs.map(function(x){var n=offene(function(y){return y.geb===x}).length;return '<option value="'+esc(x)+'"'+(g===x?" selected":"")+'>Gebäude '+esc(x)+' ('+n+')</option>'}).join("")+'</select>';
+   +'<select id="mfg"><option value="">Alle Gebäude</option>'+gebs.map(function(x){var n=offene(function(y){return y.geb===x}).length;return '<option value="'+esc(x)+'"'+(g===x?" selected":"")+'>Gebäude '+esc(x)+' ('+n+')</option>'}).join("")+'</select>'
+   +'<select id="mfz"><option value="">Alle Zuständigen</option><option value="-"'+(zf==="-"?" selected":"")+'>Nicht zugewiesen ('+esc(verantw())+')</option>'+Object.keys(zn).sort(natSort).map(function(t){return '<option value="'+esc(t)+'"'+(zf===t?" selected":"")+'>'+esc(t)+' ('+zn[t]+')</option>'}).join("")+'</select>';
   var last="";list.forEach(function(x){var k=x.geb+" · "+x.sto;if(k!==last){h+='<div class="sect">Gebäude '+esc(k)+'</div>';last=k}h+=mKarte(x,false)});
   if(!list.length)h+='<p class="hint ctr">Keine offenen Mängel für diesen Filter.</p>';
-  m.innerHTML=h;$("#mfg").addEventListener("change",function(){V.g=this.value;history.replaceState(V,"");render()})}
+  m.innerHTML=h;$("#mfg").addEventListener("change",function(){V.g=this.value;history.replaceState(V,"");render()});$("#mfz").addEventListener("change",function(){V.z=this.value;history.replaceState(V,"");render()})}
 function vMDet(m){var x=mById(V.id);if(!x){history.back();return}var p=punkt(x.code);head(mNr(x.nr),"Gebäude "+x.geb+" · "+x.sto,true);
   var h='<div class="card"><div class="mgk"><span class="pill '+prioCls(x)+'">'+esc((PRIO[x.prio]||PRIO.m).l)+'</span>'+(x.status==="behoben"?'<span class="pill gruen">behoben '+fDate(x.behobenAm)+'</span>':ueberfaellig(x)?'<span class="pill ueb">überfällig</span>':'')+'</div>'
-   +'<h2 class="h2b">'+esc(mText(x))+'</h2><dl class="dl"><dt>Standort</dt><dd>'+esc(x.ort||"–")+'</dd><dt>Erfasst</dt><dd>'+fDate(x.erfasst)+(x.von?" · "+esc(x.von):"")+'</dd><dt>Frist</dt><dd>'+fristText(x)+'</dd>'+(x.bem?'<dt>Bemerkung</dt><dd>'+esc(x.bem)+'</dd>':'')+(p&&p.r?'<dt>Grundlage</dt><dd>'+esc(p.r)+'</dd>':'')+(x.alt?'<dt>Alte App</dt><dd>'+esc(x.alt)+'</dd>':'')+'</dl>'
+   +'<h2 class="h2b">'+esc(mText(x))+'</h2><dl class="dl"><dt>Standort</dt><dd>'+esc(x.ort||"–")+'</dd><dt>Erfasst</dt><dd>'+fDate(x.erfasst)+(x.von?" · "+esc(x.von):"")+'</dd><dt>Frist</dt><dd>'+fristText(x)+'</dd>'+(x.bem?'<dt>Bemerkung</dt><dd>'+esc(x.bem)+'</dd>':'')+'<dt>Zuständig</dt><dd>'+(x.zust&&x.zust.name?esc(zustText(x)):esc(verantw()))+'</dd>'+(x.zust&&x.zust.typ==="dritt"?'<dt>Verantwortlich</dt><dd>'+esc(verantw())+'</dd>':'')+(p&&p.r?'<dt>Grundlage</dt><dd>'+esc(p.r)+'</dd>':'')+(x.alt?'<dt>Alte App</dt><dd>'+esc(x.alt)+'</dd>':'')+'</dl>'
    +(p?'<details class="info"><summary>ⓘ Was prüfen?</summary><p>'+esc(p.h)+'</p>'+(p.s?'<p><b>Sofort:</b> '+esc(p.s)+'</p>':'')+'</details>':'')
    +'<div class="photos">'+(x.fotos||[]).map(function(id){return '<div class="ph"><img data-ph="'+id+'" alt="Foto"></div>'}).join("")+'</div>'
    +((x.fotosNach||[]).length?'<div class="sect">Nach Behebung</div><div class="photos">'+x.fotosNach.map(function(id){return '<div class="ph"><img data-ph="'+id+'" alt="Foto"></div>'}).join("")+'</div>':'')+'</div>';
-  if(x.status==="offen")h+='<button class="btn ok big" data-act="zuBeh">Mangel ist behoben ✓</button><button class="btn" data-act="bearb">Bearbeiten</button>';
+  if(x.status==="offen")h+=zustHtml(x,"Wer behebt?")+'<button class="btn ok big" data-act="zuBeh">Mangel ist behoben ✓</button><button class="btn" data-act="bearb">Bearbeiten</button>';
   else h+='<button class="btn" data-act="wiederOffen">Wieder öffnen</button>';
-  m.innerHTML=h}
+  m.innerHTML=h;if(x.status==="offen")zustBinden(x)}
 function vBehoben(m){var x=mById(V.id);if(!x){history.back();return}head("Behoben: "+mNr(x.nr),esc(mText(x)).slice(0,60),true);
   m.innerHTML='<div class="card"><h2>Foto nach der Behebung (freiwillig)</h2><div class="photos">'+(x.fotosNach||[]).map(function(id){return '<div class="ph"><img data-ph="'+id+'" alt="Foto"><button data-act="phDelN" data-id="'+id+'">×</button></div>'}).join("")+'</div>'
    +'<div class="row"><button class="btn" data-act="camN">📷 Foto aufnehmen</button></div><label class="f">Bemerkung<input type="text" id="bbem" placeholder="z. B. Mieter hat geräumt" value="'+esc(x.behobenBemTmp||"")+'"></label></div>'
@@ -708,7 +736,7 @@ function vBerichte(m){var R=rgAktiv()||rgLetzter();head("Berichte","Pro Gebäude
   m.innerHTML=h}
 var PDFS=[];
 function vSenden(m){head("Berichte senden","",true);var R=rgById(V.rg);
-  var h='<div class="card"><h2>Empfänger</h2><dl class="dl"><dt>Übersicht</dt><dd>'+esc(SET.nina||"– fehlt –")+'<br><span class="hint">HTML-Mail mit allen offenen Mängeln aller Gebäude</span></dd><dt>PDFs</dt><dd>'+esc(SET.pdfAn||"– fehlt –")+'<br><span class="hint">ein PDF pro Gebäude zur Ablage</span></dd><dt>Absender</dt><dd>'+esc(SET.msUser||"noch nicht angemeldet")+'</dd></dl></div>'
+  var h='<div class="card"><h2>Empfänger</h2><dl class="dl"><dt>Übersicht</dt><dd>'+esc(SET.nina||"– fehlt –")+'<br><span class="hint">HTML-Mail mit allen offenen Mängeln aller Gebäude</span></dd><dt>PDFs</dt><dd>'+esc(SET.pdfAn||"– fehlt –")+'<br><span class="hint">ein PDF pro Gebäude zur Ablage</span></dd><dt>Aufgaben</dt><dd>'+(function(){var g=SET.taskMail===false?[]:aufgabenGruppen();return g.length?g.map(function(e){return esc(e.name)+' ('+e.l.length+')'}).join(", ")+'<br><span class="hint">je eine Mail mit den zugewiesenen Mängeln und Foto</span>':'<span class="hint">keine DETEC-Zuweisungen</span>'})()+'</dd><dt>Absender</dt><dd>'+esc(SET.msUser||"noch nicht angemeldet")+'</dd></dl></div>'
    +(D.versandOffen?'<div class="warnbox">Versand wartet auf Netz bzw. Anmeldung.</div>':'')
    +'<button class="btn pri big" data-act="senden">'+(SET.msUser?"Jetzt senden ›":"Mit Geschäftskonto anmelden und senden ›")+'</button>'
    +'<div class="card"><h2>Erstellte PDFs ('+PDFS.length+')</h2><div class="list">'+PDFS.map(function(f,i){return '<button class="item" data-act="pdfOpen" data-i="'+i+'"><div class="t"><b>'+esc(f.name)+'</b><span>'+Math.round(f.size/1024)+' KB · antippen zum Ansehen</span></div><span class="chev">›</span></button>'}).join("")+'</div></div>';
@@ -727,14 +755,35 @@ function vMehr(m){head("Mehr","Einstellungen und Sicherung",false);var neu=D.upd
   +'<div class="card"><h2>Microsoft-Konto (Versand)</h2>'+(SET.msUser?'<p>Angemeldet als <b>'+esc(SET.msUser)+'</b></p><button class="btn" data-act="msAbm">Abmelden</button>':'<p class="hint">Die Berichte werden über dein Geschäftskonto gesendet.</p><button class="btn pri" data-act="msLogin"'+(msBereit()?'':' disabled')+'>Mit Geschäftskonto anmelden</button>')
   +(msBereit()?'':'<p class="hint">Noch nicht eingerichtet: die IT muss die App bei Microsoft registrieren.</p>')
   +'<details class="info"><summary>Einrichtung (nur IT)</summary><label class="f">Anwendungs-ID (Client-ID)<input type="text" data-set="clientId" value="'+esc(SET.clientId)+'"></label><p class="hint">Weiterleitungs-URI: '+esc(msRedirect())+'</p></details></div>'
+  +'<div class="card"><h2>Zuständigkeiten</h2><label class="f">Verantwortlich (bleibt immer, auch bei Drittfirmen)<input type="text" data-set="verantw" value="'+esc(verantw())+'"></label>'
+  +'<label class="f">DETEC-Team für die Schnellauswahl – eine Person pro Zeile: Name, E-Mail, Funktion<textarea id="teamTa" rows="7">'+esc(team().map(function(t){return t.filter(Boolean).join(", ")}).join("\n"))+'</textarea></label>'
+  +'<label class="check"><input type="checkbox" data-set="taskMail"'+(SET.taskMail!==false?" checked":"")+'> <span>Zuständige erhalten nach dem Rundgang eine Mail mit ihren Aufgaben</span></label></div>'
   +'<div class="list"><button class="item" data-go="gebv"><div class="t"><b>Gebäude und Stockwerke</b><span>'+D.gebaeude.length+' Gebäude</span></div><span class="chev">›</span></button>'
   +'<button class="item" data-go="orte"><div class="t"><b>Gelernte Standorte</b><span>umbenennen oder löschen</span></div><span class="chev">›</span></button></div>'
   +'<div class="card"><h2>Grundlagen</h2><ul class="gl">'+GRUNDLAGEN.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul><p class="hint">Prioritäten und Fristen sind interne Festlegungen von DETEC; die VKF schreibt keine Behebungsfristen vor.</p></div>'
   +'<div class="card"><h2>App-Version</h2><p class="hint">Version '+APP_V.replace("bsr-v","")+' · Daten nur auf diesem Gerät</p><button class="btn" data-act="upd">Nach Update suchen</button></div>';
+  $("#teamTa").addEventListener("change",function(){var t=[];this.value.split("\n").forEach(function(z){var a=z.split(/[,;]/).map(function(y){return y.trim()});if(a[0]&&a[1]&&/@/.test(a[1]))t.push([a[0],a[1],a[2]||""])});if(!t.length&&this.value.trim()){toast("Keine gültige Zeile (Name, E-Mail)");return}SET.team=t;saveSet();toast(t.length+" Personen gespeichert")});
   m.querySelectorAll("[data-set]").forEach(function(i){i.addEventListener("change",function(){var k=i.getAttribute("data-set");SET[k]=i.type==="checkbox"?i.checked:i.value.trim();saveSet();if(k==="gross")document.body.classList.toggle("gross",SET.gross)})})}
-function vGebVerw(m){head("Gebäude und Stockwerke","",true);
-  m.innerHTML='<div class="list">'+D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)}).map(function(g){return '<div class="item"><div class="gnr">'+esc(g.nr)+'</div><div class="t"><b>Gebäude '+esc(g.nr)+'</b><span>'+esc(g.sto.slice().sort(stoSort).join(" · "))+'</span></div><button class="qio" data-act="stoDazu" data-g="'+esc(g.nr)+'">+ Stw.</button></div>'}).join("")+'</div>'
+function vGebVerw(m){head("Gebäude und Stockwerke","Stockwerk antippen = löschen",true);
+  m.innerHTML='<p class="hint">Löschen geht nur, wenn dort keine offenen Mängel mehr sind. Du kannst es 1 Minute lang rückgängig machen.</p>'
+  +D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)}).map(function(g){var o=offene(function(x){return x.geb===g.nr}).length;
+    return '<div class="card gv"><div class="cardkopf"><h2>Gebäude '+esc(g.nr)+(o?' <small class="hint">· '+o+' offen</small>':'')+'</h2><button class="linkbtn rot" data-act="gebDel" data-g="'+esc(g.nr)+'">Gebäude löschen</button></div>'
+    +'<div class="chips">'+g.sto.slice().sort(stoSort).map(function(st){var n=offene(function(x){return x.geb===g.nr&&x.sto===st}).length;return '<button class="chip'+(n?" locked":" del")+'" data-act="stoDel" data-g="'+esc(g.nr)+'" data-s="'+esc(st)+'">'+esc(st)+(n?' · '+n+' offen':' <b aria-hidden="true">×</b>')+'</button>'}).join("")
+    +'<button class="chip" data-act="stoDazu" data-g="'+esc(g.nr)+'">+ Stockwerk</button></div></div>'}).join("")
   +'<button class="btn" data-act="gebNeu">+ Gebäude hinzufügen</button>'}
+function stoLoeschen(g,st){var gb=geb(g);if(!gb||gb.sto.indexOf(st)<0)return;
+  var n=offene(function(x){return x.geb===g&&x.sto===st}).length;
+  if(n){alert("Auf "+st+" in Gebäude "+g+" "+(n===1?"ist noch 1 offener Mangel":"sind noch "+n+" offene Mängel")+".\n\nLöschen geht erst, wenn sie behoben sind.");return}
+  if(gb.sto.length===1){alert("Das ist das letzte Stockwerk von Gebäude "+g+".\n\nLösche stattdessen das ganze Gebäude.");return}
+  if(!confirm("Stockwerk "+st+" in Gebäude "+g+" löschen?\n\nEs erscheint danach nicht mehr im Rundgang. Die gelernten Standorte dieses Stockwerks werden mitgelöscht."))return;
+  var snap=JSON.stringify(D),R=rgAktiv(),k=key(g,st);gb.sto=gb.sto.filter(function(y){return y!==st});delete D.orte[k];if(R&&R.begangen)delete R.begangen[k];
+  save();render();undoToast("Stockwerk "+st+" gelöscht",function(){D=JSON.parse(snap);save();render();toast("Wiederhergestellt")})}
+function gebLoeschen(g){var gb=geb(g);if(!gb)return;var R=rgAktiv(),n=offene(function(x){return x.geb===g}).length;
+  if(n){alert("In Gebäude "+g+" "+(n===1?"ist noch 1 offener Mangel":"sind noch "+n+" offene Mängel")+".\n\nLöschen geht erst, wenn sie behoben sind.");return}
+  if(R&&R.geb.indexOf(g)>=0){alert("Gebäude "+g+" ist im laufenden Rundgang.\n\nEntferne es zuerst auf der Startseite mit dem ×.");return}
+  if(!confirm("Gebäude "+g+" mit allen Stockwerken löschen?\n\nEs erscheint danach nicht mehr in der Auswahl und in den Übersichten. Abgeschlossene Rundgänge und Berichte bleiben unverändert."))return;
+  var snap=JSON.stringify(D);D.gebaeude=D.gebaeude.filter(function(y){return y.nr!==g});Object.keys(D.orte).forEach(function(k){if(k.split("|")[0]===g)delete D.orte[k]});
+  save();render();undoToast("Gebäude "+g+" gelöscht",function(){D=JSON.parse(snap);save();render();toast("Wiederhergestellt")})}
 function vOrte(m){head("Gelernte Standorte","",true);var ks=Object.keys(D.orte).filter(function(k){return D.orte[k].length}).sort(function(a,b){var x=a.split("|"),y=b.split("|");return natSort(x[0],y[0])||stoSort(x[1],y[1])});
   m.innerHTML=ks.map(function(k){var p=k.split("|");return '<div class="sect">Gebäude '+esc(p[0])+' · '+esc(p[1])+'</div><div class="list">'+D.orte[k].slice().sort(natSort).map(function(o){return '<div class="item"><div class="t"><b>'+esc(o)+'</b></div><button class="qio" data-act="ortUm" data-k="'+esc(k)+'" data-v="'+esc(o)+'">Umbenennen</button><button class="qio del" data-act="ortDel" data-k="'+esc(k)+'" data-v="'+esc(o)+'">×</button></div>'}).join("")+'</div>'}).join("")||'<p class="hint ctr">Noch keine Standorte.</p>'}
 
@@ -812,6 +861,11 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
     var vorher=(D.orte[ck2]||[]).slice();D.orte[ck2]=vorher.filter(function(y){return y!==cv});if(!D.orte[ck2].length)V.ortEdit=false;save();render();
     undoToast("Standort gelöscht",function(){D.orte[ck2]=vorher;save();render();toast("Standort wiederhergestellt")});break;
   case "gebRaus":gebAusRundgang(b.getAttribute("data-g"));break;
+  case "stoDel":stoLoeschen(b.getAttribute("data-g"),b.getAttribute("data-s"));break;
+  case "gebDel":gebLoeschen(b.getAttribute("data-g"));break;
+  case "zuKeine":if(x){delete x.zust;x.zustGemeldet=false;save();render()}break;
+  case "zuTeam":if(x){var tt=team()[+b.getAttribute("data-i")];if(tt){x.zust={typ:"detec",name:tt[0],mail:tt[1],am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save();render()}}break;
+  case "zuDritt":if(x){if(!(x.zust&&x.zust.typ==="dritt")){x.zust={typ:"dritt",name:"",am:new Date().toISOString(),von:SET.name||""};x.zustGemeldet=false;save()}render();var dn2=$("#drittName");if(dn2&&!dn2.value)dn2.focus()}break;
   case "ortUm":var nk=b.getAttribute("data-k"),ov=b.getAttribute("data-v"),nv=prompt("Neuer Name:",ov);if(nv&&nv.trim()&&nv.trim()!==ov){nv=nv.trim();D.orte[nk]=D.orte[nk].map(function(y){return y===ov?nv:y});D.maengel.forEach(function(y){if(key(y.geb,y.sto)===nk&&y.ort===ov)y.ort=nv});save();render()}break;
   case "ortDel":var dk=b.getAttribute("data-k"),dv=b.getAttribute("data-v");if(confirm("Standort «"+dv+"» aus der Auswahl löschen? Erfasste Mängel behalten ihren Standort.")){D.orte[dk]=D.orte[dk].filter(function(y){return y!==dv});save();render()}break;
   }});
@@ -824,13 +878,14 @@ $("#fgal").addEventListener("change",function(){fotoRein(this.files);this.value=
 
 /* ---------- Sicherung / Import ---------- */
 function sicherung(){flushSave().then(function(){return dall("photos")}).then(function(ph){var fotos={};ph.forEach(function(p){fotos[p.id]={data:p.data,w:p.w,h:p.h}});
-  var obj={typ:"bsr-sicherung",version:1,erstellt:new Date().toISOString(),app:APP_V,set:{areal:SET.areal,nina:SET.nina,pdfAn:SET.pdfAn,clientId:SET.clientId},daten:D,fotos:fotos};
+  var obj={typ:"bsr-sicherung",version:1,erstellt:new Date().toISOString(),app:APP_V,set:{areal:SET.areal,nina:SET.nina,pdfAn:SET.pdfAn,clientId:SET.clientId,team:SET.team,verantw:SET.verantw},daten:D,fotos:fotos};
   var name="Sicherung_Brandschutzrundgang_"+todayIso()+".json",blob=new Blob([JSON.stringify(obj)],{type:"application/json"}),file=new File([blob],name,{type:"application/json"});
   var fertig=function(){SET.lastBackup=Date.now();saveSet();render();toast("Sicherung erstellt")};
   if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:name}).then(fertig).catch(function(err){if(err&&err.name==="AbortError")return;download(blob,name);fertig()});else{download(blob,name);fertig()}})}
 function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000)}
 $("#fjson").addEventListener("change",function(){var f=this.files[0];this.value="";if(!f)return;var rd=new FileReader();rd.onload=function(){var o;try{o=JSON.parse(rd.result)}catch(e){toast("Datei ist keine gültige Sicherung");return}einlesen(o)};rd.readAsText(f)});
-function einlesen(o){if(!o||o.typ!=="bsr-sicherung"||!o.daten){toast("Datei ist keine Sicherung dieser App");return}
+function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o.team.filter(function(t){return t&&t[0]&&/@/.test(t[1]||"")});if(o.verantw)SET.verantw=o.verantw;saveSet();toast(SET.team.length+" Personen fürs DETEC-Team eingelesen",3500);render();return}
+  if(!o||o.typ!=="bsr-sicherung"||!o.daten){toast("Datei ist keine Sicherung dieser App");return}
   var leerJetzt=!D||!D.gebaeude.length,n=o.daten;
   if(!leerJetzt&&!confirm("Daten zusammenführen? Bestehende Einträge bleiben erhalten, fehlende werden ergänzt."))return;
   var fotos=o.fotos||{},ids=Object.keys(fotos);
@@ -840,7 +895,7 @@ function einlesen(o){if(!o||o.typ!=="bsr-sicherung"||!o.daten){toast("Datei ist 
       Object.keys(n.orte||{}).forEach(function(k){n.orte[k].forEach(function(o2){var p2=k.split("|");lerneOrt(p2[0],p2[1],o2)})});
       n.maengel.forEach(function(m){var e=mById(m.id);if(!e){m.nr=D.seq++;D.maengel.push(m)}else{(m.fotos||[]).forEach(function(f){if(e.fotos.indexOf(f)<0)e.fotos.push(f)})}});
       (n.rundgaenge||[]).forEach(function(r){if(!rgById(r.id))D.rundgaenge.push(r)})}
-    if(o.set){if(o.set.areal&&!SET.areal)SET.areal=o.set.areal;if(o.set.areal&&leerJetzt)SET.areal=o.set.areal;["nina","pdfAn","clientId"].forEach(function(k){if(o.set[k]&&!SET[k])SET[k]=o.set[k]});saveSet()}
+    if(o.set){if(o.set.areal&&!SET.areal)SET.areal=o.set.areal;if(o.set.areal&&leerJetzt)SET.areal=o.set.areal;["nina","pdfAn","clientId"].forEach(function(k){if(o.set[k]&&!SET[k])SET[k]=o.set[k]});if(o.set.team&&o.set.team.length)SET.team=o.set.team;if(o.set.verantw)SET.verantw=o.set.verantw;saveSet()}
     save();PH.clear();toast(ids.length+" Fotos und "+n.maengel.length+" Mängel eingelesen",3500);go("home",{},true)})
   .catch(function(e){errBanner("Einlesen fehlgeschlagen: "+(e&&e.message||e))})}
 
@@ -920,7 +975,7 @@ function pdfGebaeude(R,g){var gb=geb(g)||{sto:[]},jetzt=new Date(),datum=R?R.dat
   o.h2("2. Offene Mängel – Übersicht");
   if(!offen.length)o.txt("Keine offenen Mängel.",10);
   else o.tabelle([{t:"Nr.",w:15},{t:"Stockwerk",w:18},{t:"Standort",w:36},{t:"Feststellung",w:69},{t:"Priorität",w:20},{t:"Frist",w:22}],
-    offen.map(function(x){return [mNr(x.nr),x.sto,x.ort||"–",mText(x),(PRIO[x.prio]||PRIO.m).l,fristLang(x)]}),
+    offen.map(function(x){return [mNr(x.nr),x.sto,x.ort||"–",mText(x)+(zustText(x)?" → "+zustText(x):""),(PRIO[x.prio]||PRIO.m).l,fristLang(x)]}),
     {farbe:function(zi,i){var x=offen[zi];if(i===4)return {c:PRIOFARBE[x.prio]||GELB,bold:true};if(i===5&&ueberfaellig(x))return {c:ROT,bold:true};return null}});
   var p=Promise.resolve();
   if(offen.length){p=p.then(function(){o.h2("3. Offene Mängel – Details mit Fotos")});offen.forEach(function(x){p=p.then(function(){return mangelBlock(o,x,"fotos")})})}
@@ -933,13 +988,14 @@ function pdfGebaeude(R,g){var gb=geb(g)||{sto:[]},jetzt=new Date(),datum=R?R.dat
     o.fuesse();return {name:"Brandschutzrundgang_Geb_"+g+"_"+datum+".pdf",blob:o.d.output("blob")}})}
 function mangelBlock(o,x,feld){var ids=(x[feld]||[]).slice(0,4);return Promise.all(ids.map(pdfFoto)).then(function(fs){fs=fs.filter(Boolean);var d=o.d,p=punkt(x.code);
   var bw=(o.R-o.L-4)/2,hs=[];for(var i=0;i<fs.length;i+=2){var h=0;[fs[i],fs[i+1]].forEach(function(f){if(f)h=Math.max(h,Math.min(62,bw*f.h/f.w))});hs.push(h)}
-  var txtH=24+(x.bem?5:0);o.platz(txtH+(hs[0]||0)+4);
+  var txtH=28+(x.bem?5:0);o.platz(txtH+(hs[0]||0)+4);
   var y0=o.y;d.setFillColor.apply(d,PRIOFARBE[x.prio]||GELB);d.rect(o.L,o.y,1.6,txtH-4,"F");
   d.setFont("helvetica","bold");d.setFontSize(10.5);d.setTextColor.apply(d,INK);var t=d.splitTextToSize(mNr(x.nr)+"  "+mText(x),o.R-o.L-40);d.text(t,o.L+4,o.y+4.5);
   d.setFontSize(8.5);d.setTextColor.apply(d,PRIOFARBE[x.prio]||GELB);d.text(feld==="fotosNach"?"behoben "+fDate(x.behobenAm):(PRIO[x.prio]||PRIO.m).l+(x.prio==="s"?"":" · Frist "+fDate(x.frist))+(ueberfaellig(x)?" (überfällig)":""),o.R,o.y+4.5,{align:"right"});
   o.y+=4.5+t.length*4.4;d.setFont("helvetica","normal");d.setFontSize(8.5);d.setTextColor.apply(d,GRAU);
   d.text("Stockwerk "+x.sto+" · Standort: "+(x.ort||"–")+" · erfasst "+fDate(x.erfasst)+(x.von?" ("+x.von+")":""),o.L+4,o.y+1.5);o.y+=4.5;
   if(p&&p.r){d.text("Grundlage: "+p.r,o.L+4,o.y+1.5);o.y+=4.5}
+  if(feld==="fotos"){d.setTextColor.apply(d,INK);d.text(zustLang(x)||("Zuständig: "+verantw()),o.L+4,o.y+1.5);o.y+=4.5;d.setTextColor.apply(d,GRAU)}
   if(x.bem){d.setTextColor.apply(d,INK);var b=d.splitTextToSize("Bemerkung: "+x.bem,o.R-o.L-6);d.text(b,o.L+4,o.y+1.5);o.y+=b.length*4}
   if(x.alt&&x.alt!==mText(x)){d.setTextColor.apply(d,GRAU);d.text("Erfassung alte App: "+x.alt,o.L+4,o.y+1.5);o.y+=4.5}
   o.y=Math.max(o.y,y0+txtH-4)+2;
@@ -961,7 +1017,7 @@ function pdfUebersicht(R){var datum=R?R.datum:todayIso(),alle=offene().sort(func
   o.h2("2. Alle offenen Mängel");
   if(!alle.length)o.txt("Keine offenen Mängel.",10);
   else o.tabelle([{t:"Nr.",w:14},{t:"Geb.",w:12},{t:"Stw.",w:15},{t:"Standort",w:33},{t:"Feststellung",w:62},{t:"Prio.",w:15},{t:"Frist",w:29}],
-    alle.map(function(x){return [mNr(x.nr),x.geb,x.sto,x.ort||"–",mText(x),(PRIO[x.prio]||PRIO.m).l,fristLang(x)]}),
+    alle.map(function(x){return [mNr(x.nr),x.geb,x.sto,x.ort||"–",mText(x)+(zustText(x)?" → "+zustText(x):""),(PRIO[x.prio]||PRIO.m).l,fristLang(x)]}),
     {fs:7.8,farbe:function(zi,i){var x=alle[zi];if(i===5)return {c:PRIOFARBE[x.prio],bold:true};if(i===6&&ueberfaellig(x))return {c:ROT,bold:true};return null}});
   o.y+=3;o.txt("Fotos und Details stehen in den Berichten der einzelnen Gebäude. Prioritäten und Fristen sind interne Festlegungen von DETEC Facility Services.",7.5,"normal",GRAU);
   o.fuesse();return Promise.resolve({name:"Brandschutzrundgang_Uebersicht_alle_Gebaeude_"+datum+".pdf",blob:o.d.output("blob")})}
@@ -1036,7 +1092,7 @@ function mailHtml(betreff,html,empf){return graph("POST","/me/sendMail",{message
 function uebersichtLink(R){var alle=offene(),beh=R?D.maengel.filter(function(x){return x.behobenRg===R.id}):[];
   var o={a:SET.areal||"",s:Date.now(),h:todayIso(),r:R?[R.datum,R.von||SET.name||"",R.geb]:null,
     g:D.gebaeude.map(function(x){return [x.nr,letzteKontrolle(x.nr)]}),
-    m:alle.map(function(x){return [x.nr,x.geb,x.sto,x.ort||"",mText(x),x.prio,x.frist||"",(x.erfasst||"").slice(0,10),x.bem||""]}),
+    m:alle.map(function(x){return [x.nr,x.geb,x.sto,x.ort||"",mText(x),x.prio,x.frist||"",(x.erfasst||"").slice(0,10),x.bem||"",zustText(x)]}),v:verantw(),
     b:beh.map(function(x){return [x.nr,x.geb,x.sto,x.ort||"",mText(x),x.behobenBem||""]})};
   var cs=new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return new Response(cs).arrayBuffer().then(function(buf){var u=new Uint8Array(buf),bin="";for(var i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
@@ -1052,8 +1108,8 @@ function htmlUebersicht(R,link){var alle=offene().sort(function(a,b){return natS
    +[["Offen",alle.length,"#c45f00"],["davon sofort",alle.filter(function(x){return x.prio==="s"}).length,"#b3122c"],["davon überfällig",alle.filter(ueberfaellig).length,"#b3122c"],["Behoben im Rundgang",beh.length,"#2c7a52"]].map(function(k){return '<td style="padding:8px 16px 8px 0"><div style="font:bold 22px Arial,sans-serif;color:'+k[2]+'">'+k[1]+'</div><div style="font:12px Arial,sans-serif;color:#56687a">'+k[0]+'</div></td>'}).join("")+'</tr></table>'
    +'<b style="color:#0b6e77">Stand pro Gebäude</b><table cellspacing="0" style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr><th '+th+'>Gebäude</th><th '+th+'>Letzte Kontrolle</th><th '+th+'>Offen</th><th '+th+'>Sofort</th><th '+th+'>Überfällig</th></tr>'
    +gebs.map(function(g){var o=alle.filter(function(x){return x.geb===g}),lk=letzteKontrolle(g),u=o.filter(ueberfaellig).length;return '<tr><td '+td+'><b>'+esc(g)+'</b></td><td '+td+'>'+(lk?fDate(lk):"–")+'</td><td '+td+'>'+o.length+'</td><td '+td+'>'+o.filter(function(x){return x.prio==="s"}).length+'</td><td '+td+'>'+(u?'<b style="color:#b3122c">'+u+'</b>':"0")+'</td></tr>'}).join("")+'</table>'
-   +'<b style="color:#0b6e77">Alle offenen Mängel</b><table cellspacing="0" style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr><th '+th+'>Nr.</th><th '+th+'>Geb.</th><th '+th+'>Stw.</th><th '+th+'>Standort</th><th '+th+'>Feststellung</th><th '+th+'>Priorität</th><th '+th+'>Frist</th></tr>'
-   +(alle.length?alle.map(function(x){return '<tr><td '+td+'>'+mNr(x.nr)+'</td><td '+td+'>'+esc(x.geb)+'</td><td '+td+'>'+esc(x.sto)+'</td><td '+td+'>'+esc(x.ort||"–")+'</td><td '+td+'>'+esc(mText(x))+(x.bem?'<br><i style="color:#56687a">'+esc(x.bem)+'</i>':'')+'</td><td '+td+'><b style="color:'+farbe[x.prio]+'">'+(PRIO[x.prio]||PRIO.m).l+'</b></td><td '+td+'>'+(ueberfaellig(x)?'<b style="color:#b3122c">'+fristLang(x)+'</b>':fristLang(x))+'</td></tr>'}).join(""):'<tr><td '+td+' colspan="7">Keine offenen Mängel.</td></tr>')+'</table>';
+   +'<b style="color:#0b6e77">Alle offenen Mängel</b><table cellspacing="0" style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr><th '+th+'>Nr.</th><th '+th+'>Geb.</th><th '+th+'>Stw.</th><th '+th+'>Standort</th><th '+th+'>Feststellung</th><th '+th+'>Zuständig</th><th '+th+'>Priorität</th><th '+th+'>Frist</th></tr>'
+   +(alle.length?alle.map(function(x){return '<tr><td '+td+'>'+mNr(x.nr)+'</td><td '+td+'>'+esc(x.geb)+'</td><td '+td+'>'+esc(x.sto)+'</td><td '+td+'>'+esc(x.ort||"–")+'</td><td '+td+'>'+esc(mText(x))+(x.bem?'<br><i style="color:#56687a">'+esc(x.bem)+'</i>':'')+'</td><td '+td+'>'+esc(zustText(x)||"–")+'</td><td '+td+'><b style="color:'+farbe[x.prio]+'">'+(PRIO[x.prio]||PRIO.m).l+'</b></td><td '+td+'>'+(ueberfaellig(x)?'<b style="color:#b3122c">'+fristLang(x)+'</b>':fristLang(x))+'</td></tr>'}).join(""):'<tr><td '+td+' colspan="8">Keine offenen Mängel.</td></tr>')+'</table>';
   if(beh.length)h+='<b style="color:#2c7a52">Im Rundgang behoben</b><table cellspacing="0" style="border-collapse:collapse;width:100%;margin:6px 0 16px"><tr><th '+th+'>Nr.</th><th '+th+'>Geb.</th><th '+th+'>Stw.</th><th '+th+'>Standort</th><th '+th+'>Feststellung</th><th '+th+'>Bemerkung</th></tr>'
    +beh.map(function(x){return '<tr><td '+td+'>'+mNr(x.nr)+'</td><td '+td+'>'+esc(x.geb)+'</td><td '+td+'>'+esc(x.sto)+'</td><td '+td+'>'+esc(x.ort||"–")+'</td><td '+td+'>'+esc(mText(x))+'</td><td '+td+'>'+esc(x.behobenBem||"")+'</td></tr>'}).join("")+'</table>';
   h+='<p style="font-size:12px;color:#56687a">Fotos und Details stehen in den PDF-Berichten pro Gebäude (Ablage durch den Hausdienst). Grundlage: VKF-Brandschutzrichtlinie 12-15 «Brandverhütung und organisatorischer Brandschutz», Ziff. 3.1 und 4.2. Prioritäten und Fristen sind interne Festlegungen von DETEC Facility Services.</p></div>';
@@ -1070,10 +1126,36 @@ function versandStarten(rgId){var R=rgById(rgId);
   var p=PDFS.length?Promise.resolve():neuErstellen(R);
   p.then(function(){ov.querySelector("span").textContent="Mail an "+SET.nina+" …";return uebersichtLink(R).then(function(l){return mailHtml(titel+" – offene Mängel",htmlUebersicht(R,l),SET.nina)})})
    .then(function(){ov.querySelector("span").textContent="PDFs an "+SET.pdfAn+" …";return mailMitPdfs(titel+" – Berichte pro Gebäude",htmlPdfMail(R),SET.pdfAn,PDFS)})
-   .then(function(){ov.hidden=true;if(R){R.gesendet=Date.now()}delete D.versandOffen;save();render();toast("Gesendet an "+SET.nina+" und "+SET.pdfAn,4000)})
+   .then(function(){return aufgabenSenden(R,ov)})
+   .then(function(r){ov.hidden=true;if(R){R.gesendet=Date.now()}delete D.versandOffen;save();render();toast("Gesendet an "+SET.nina+" und "+SET.pdfAn+(r.ok?" · Aufgaben an "+r.ok+(r.ok===1?" Person":" Personen"):""),5000);if(r.fehler.length)errBanner("Aufgaben-Mail nicht gesendet: "+r.fehler.join("; "))})
    .catch(function(e){ov.hidden=true;if(e&&e.login){D.versandOffen=rgId||"-";save();msLogin("senden");return}
      if(!navigator.onLine||/fetch/i.test(String(e&&e.message))){D.versandOffen=rgId||"-";save();toast("Keine Verbindung – wird später automatisch gesendet",5000);render();return}
      errBanner("Senden fehlgeschlagen: "+(e&&e.message||e))})}
+/* ---------- Aufgaben-Mails an DETEC-Zuständige ---------- */
+function kleinFoto(id){return getPhoto(id).then(function(p){if(!p)return null;return new Promise(function(res){var img=new Image();img.onload=function(){var mx=900,sc=Math.min(1,mx/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext("2d").drawImage(img,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.7).split(",")[1])};img.onerror=function(){res(null)};img.src=p.data})})}
+function aufgabenGruppen(){var g={};offene(function(x){return x.zust&&x.zust.typ==="detec"&&x.zust.mail}).forEach(function(x){var k=x.zust.mail.toLowerCase();(g[k]=g[k]||{name:x.zust.name,mail:x.zust.mail,l:[]}).l.push(x)});
+  return Object.keys(g).map(function(k){var e=g[k];e.l.sort(function(a,b){return natSort(a.geb,b.geb)||sortM(a,b)});return e})}
+function aufgabenMail(R,e){var fotos=[],summe=0,p=Promise.resolve();
+  e.l.forEach(function(x){p=p.then(function(){var id=(x.fotos||[])[0];if(!id||summe>2400000)return;return kleinFoto(id).then(function(b){if(b&&summe+b.length<=2400000){summe+=b.length;fotos.push({id:x.id,cid:"f"+x.id,b:b})}})})});
+  return p.then(function(){var td='style="padding:8px;border-bottom:1px solid #d2dadb;font:13px Arial,sans-serif;vertical-align:top"',farbe={s:"#b3122c",m:"#c45f00",n:"#2c7a52"};
+    var vorname=String(e.name).split(" ")[0],neu=e.l.filter(function(x){return !x.zustGemeldet}).length;
+    var h='<div style="font:14px Arial,sans-serif;color:#1a1d21;max-width:760px"><p>Hallo '+esc(vorname)+'</p>'
+     +'<p>Beim Brandschutz-Rundgang '+esc(SET.areal||"")+(R?' vom <b>'+fDate(R.datum)+'</b>':'')+' wurden dir folgende Mängel zur Behebung zugewiesen'+(neu&&neu<e.l.length?' (<b>'+neu+' neu</b>, die übrigen sind noch offen)':'')+'. Verantwortlich bleibt die '+esc(verantw())+'.</p>'
+     +'<table cellspacing="0" style="border-collapse:collapse;width:100%">'
+     +e.l.map(function(x){var f=fotos.filter(function(y){return y.id===x.id})[0];
+        return '<tr><td '+td+' width="190">'+(f?'<img src="cid:'+f.cid+'" width="180" style="display:block;border-radius:4px">':'<span style="color:#56687a">kein Foto</span>')+'</td><td '+td+'><b>'+mNr(x.nr)+' · '+esc(mText(x))+'</b>'+(!x.zustGemeldet?' <span style="background:#0b6e77;color:#fff;border-radius:3px;padding:1px 5px;font-size:11px">neu</span>':'')
+         +'<br>Gebäude <b>'+esc(x.geb)+'</b> · '+esc(x.sto)+' · '+esc(x.ort||"–")
+         +'<br>Priorität <b style="color:'+farbe[x.prio]+'">'+(PRIO[x.prio]||PRIO.m).l+'</b> · Frist '+(ueberfaellig(x)?'<b style="color:#b3122c">'+fristLang(x)+'</b>':fristLang(x))
+         +(x.bem?'<br><i style="color:#56687a">'+esc(x.bem)+'</i>':'')+'</td></tr>'}).join("")+'</table>'
+     +'<p>Wenn ein Mangel behoben ist: bitte kurz auf diese Mail antworten, am besten mit einem Foto danach. '+esc(R&&R.von||SET.name||"Der Hauswart")+' trägt ihn dann in der App als behoben ein.</p>'
+     +'<p style="font-size:12px;color:#56687a">Automatisch erstellt von der Brandschutz-Rundgang-App (DETEC Facility Services). Fristen sind interne Festlegungen von DETEC.</p><p>'+esc(SET.name||"")+'</p></div>';
+    var att=fotos.map(function(f){return {"@odata.type":"#microsoft.graph.fileAttachment",name:mNr((mById(f.id)||{}).nr||0)+".jpg",contentType:"image/jpeg",contentBytes:f.b,isInline:true,contentId:f.cid}});
+    var titel="Brandschutz-Rundgang "+fDate(R?R.datum:todayIso())+" – deine Aufgaben ("+e.l.length+")";
+    return graph("POST","/me/sendMail",{message:{subject:titel,body:{contentType:"HTML",content:h},toRecipients:an(e.mail),attachments:att},saveToSentItems:true})
+      .then(function(){e.l.forEach(function(x){x.zustGemeldet=true})})})}
+function aufgabenSenden(R,ov){if(SET.taskMail===false)return Promise.resolve({ok:0,fehler:[]});var gr=aufgabenGruppen(),ok=0,fehler=[],p=Promise.resolve();
+  gr.forEach(function(e){p=p.then(function(){ov.querySelector("span").textContent="Aufgaben an "+e.name+" …";return aufgabenMail(R,e).then(function(){ok++}).catch(function(err){if(err&&err.login)throw err;fehler.push(e.name+": "+(err&&err.message||err))})})});
+  return p.then(function(){return {ok:ok,fehler:fehler}})}
 function neuErstellen(R){var gebs=R?R.geb:[];var out=[],p=Promise.resolve();gebs.forEach(function(g){p=p.then(function(){return pdfGebaeude(R,g)}).then(function(f){out.push(f)})});
   return p.then(function(){PDFS=out.map(function(f){return {name:f.name,size:f.blob.size,blob:f.blob,file:new File([f.blob],f.name,{type:"application/pdf"})}})})}
 function warteschlange(){if(!D||!D.versandOffen||!navigator.onLine||!msBereit())return;msGueltig().then(function(t){if(!t){errBanner("Berichte warten auf den Versand – bitte unter «Berichte» auf «Jetzt senden» tippen und anmelden.");return}
