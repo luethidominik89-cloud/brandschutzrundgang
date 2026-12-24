@@ -377,6 +377,16 @@ label.check input{width:24px;height:24px;flex:none}
 .mg .zu{display:block;color:var(--accent);font-weight:600;font-size:.88rem;margin-top:2px}
 .card.gv .chips{margin-top:8px}
 .linkbtn.rot{color:var(--crit)}
+.werz{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:.92rem}
+.werz+.chips{margin-top:6px}
+.signname{font-weight:700;font-size:1.05rem;margin:6px 0 0}
+.signbox{position:relative;border:1px dashed var(--line-strong);border-radius:8px;background:#fff;margin:8px 0 12px;overflow:hidden}
+.signbox:after{content:"";position:absolute;left:8%;right:8%;bottom:36px;border-bottom:1px solid #c5cfd1;pointer-events:none}
+#sig{display:block;touch-action:none;cursor:crosshair}
+.signhint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#93a0a2;font-size:.88rem;pointer-events:none}
+.signbox.hat .signhint{display:none}
+.signimg{display:block;max-width:240px;width:70%;background:#fff;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+.rottxt{color:var(--crit)}
 .chip.locked{color:var(--ink-soft,#56687a);background:var(--surface-2,#eef2f2);border-style:dashed}
 #mfz{margin-top:8px}
 </style>
@@ -482,7 +492,7 @@ function katOf(k){for(var i=0;i<KAT.length;i++)if(KAT[i].k===k)return KAT[i];ret
    Daten liegen nur auf dem Gerät (IndexedDB + Spiegel in localStorage). Berichte gehen als PDF per Mail
    an den Teams-Kanal (Ablage SharePoint) und an den Hauswart selbst. */
 "use strict";
-var APP_V="bsr-v10";
+var APP_V="bsr-v11";
 function $(s){return document.querySelector(s)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pad(n){return String(n).padStart(2,"0")}
@@ -501,7 +511,7 @@ function key(g,s){return g+"|"+s}
 
 /* ---------- Zustand ---------- */
 var TEAM0=[];
-var D=null,SET={name:"",areal:"Industriepark Neuhegi Oberwinterthur",nina:"",pdfAn:"",clientId:"",msUser:"",msName:"",gross:true,lastBackup:0,team:TEAM0,verantw:"Hauswartung SGI",taskMail:true},PH=new Map(),V={v:"home"};
+var D=null,SET={name:"",areal:"Industriepark Neuhegi Oberwinterthur",nina:"",pdfAn:"",clientId:"",msUser:"",msName:"",gross:true,lastBackup:0,team:TEAM0,verantw:"Hauswartung SGI",taskMail:true,pruefer:[],konto:""},PH=new Map(),V={v:"home"};
 function leer(){return {id:"main",areal:"",gebaeude:[],orte:{},maengel:[],rundgaenge:[],seq:1,updated:0}}
 
 /* ---------- IndexedDB ---------- */
@@ -556,6 +566,14 @@ function offene(f){return D.maengel.filter(function(m){return m.status==="offen"
 function ueberfaellig(m){return m.status==="offen"&&m.frist&&m.frist<todayIso()}
 function mText(m){var p=punkt(m.code);return m.text||(p?p.t:"")}
 function team(){return SET.team||[]}
+function pruefer(){return (SET.pruefer||[]).filter(Boolean)}
+function kontoOk(){return !SET.konto||!SET.msUser||SET.msUser.toLowerCase()===SET.konto.toLowerCase()}
+function werNeu(){if(V.wer)return V.wer;return pruefer().length<2?(SET.name||pruefer()[0]||""):""}
+function werChips(akt){var l=pruefer();if(akt&&l.indexOf(akt)<0)l=l.concat([akt]);
+  return '<div class="chips">'+l.map(function(n){return '<button class="chip'+(akt===n?" on":"")+'" data-act="werSet" data-v="'+esc(n)+'">'+esc(n)+'</button>'}).join("")+'<button class="chip" data-act="werAndere">Andere Person …</button></div>'}
+function werZeile(R){var n=R.von||"";return '<div class="werz"><span>Kontrolle durch <b>'+esc(n||"– noch offen –")+'</b>'+(R.sign?' · unterschrieben':'')+'</span><button class="linkbtn" data-act="werEdit">'+(V.werEdit?"Fertig":"ändern")+'</button></div>'+(V.werEdit?werChips(n):'')}
+function werSetzen(n){var R=rgAktiv();if(V.v==="gebwahl"&&!R){V.wer=n;history.replaceState(V,"");render();return}
+  SET.name=n;saveSet();if(R&&R.von!==n){var hatte=!!R.sign;R.von=n;delete R.sign;save();if(hatte)toast("Kontrolleur geändert – bitte neu unterschreiben",4000)}V.werEdit=false;render()}
 function verantw(){return SET.verantw||"Hauswartung SGI"}
 function zustText(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?z.name+" (Drittfirma)":z.name}
 function zustLang(x){var z=x&&x.zust;if(!z||!z.name)return "";return z.typ==="dritt"?"Ausführung: "+z.name+" (Drittfirma) · verantwortlich: "+verantw():"Zuständig: "+z.name+" (DETEC)"}
@@ -583,7 +601,7 @@ var ICON={home:'<svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"
  rp:'<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>',
  me:'<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>'};
 var TABS=[["home","Rundgang"],["mg","Mängel"],["rp","Berichte"],["me","Mehr"]];
-function tabOf(v){return {home:"home",gebwahl:"home",geb:"home",sto:"home",erf:"home",mg:"mg",mdet:"mg",beh:"mg",rp:"rp",send:"rp",me:"me",orte:"me",gebv:"me"}[v]||"home"}
+function tabOf(v){return {home:"home",gebwahl:"home",geb:"home",sto:"home",erf:"home",mg:"mg",mdet:"mg",beh:"mg",rp:"rp",send:"rp",sign:"rp",me:"me",orte:"me",gebv:"me"}[v]||"home"}
 function renderTabs(){var t=$("#tabs");if(!D||!D.gebaeude.length){t.hidden=true;return}t.hidden=false;var cur=tabOf(V.v);
   t.innerHTML=TABS.map(function(x){var n=x[0]==="mg"?offene().length:0;return '<button data-tab="'+x[0]+'"'+(cur===x[0]?' aria-current="true"':'')+'>'+ICON[x[0]]+'<span>'+x[1]+(n?' <b class="tz">'+n+'</b>':'')+'</span></button>'}).join("")}
 function head(t,sub,back){$("#ttl").textContent=t;$("#ctx").textContent=sub||"";$("#back").hidden=!back;renderTabs();document.body.classList.toggle("gross",SET.gross!==false)}
@@ -595,7 +613,7 @@ $("#lb").addEventListener("click",function(){this.hidden=true});
 
 function render(){var m=$("#main");
   if(!D||!D.gebaeude.length){vStart(m);return}
-  var f={home:vHome,gebwahl:vGebWahl,geb:vGeb,sto:vSto,erf:vErf,mg:vMaengel,mdet:vMDet,beh:vBehoben,rp:vBerichte,send:vSenden,me:vMehr,orte:vOrte,gebv:vGebVerw}[V.v]||vHome;
+  var f={home:vHome,gebwahl:vGebWahl,geb:vGeb,sto:vSto,erf:vErf,mg:vMaengel,mdet:vMDet,beh:vBehoben,rp:vBerichte,send:vSenden,sign:vSign,me:vMehr,orte:vOrte,gebv:vGebVerw}[V.v]||vHome;
   f(m);thumbsInto(m)}
 
 /* ---------- Start (noch keine Daten) ---------- */
@@ -612,11 +630,11 @@ function vHome(m){var R=rgAktiv(),st=stats();head("Brandschutz-Rundgang",(SET.ar
   var h='<div class="stats s3"><button class="stat rot" data-go="mg" data-f="sofort"><span class="n">'+st.sofort+'</span><span class="l">Sofort</span></button>'
    +'<button class="stat gelb" data-go="mg" data-f="ueber"><span class="n">'+st.ueber+'</span><span class="l">Überfällig</span></button>'
    +'<button class="stat z" data-go="mg" data-f=""><span class="n">'+st.offen+'</span><span class="l">Offen total</span></button></div>';
-  if(!SET.name)h+='<div class="card"><h2>Wer macht die Rundgänge?</h2><label class="f">Dein Name<input type="text" id="setName" placeholder="Vorname Nachname"></label><button class="btn pri" data-act="nameOk">Speichern</button></div>';
+  if(!SET.name&&!pruefer().length)h+='<div class="card"><h2>Wer macht die Rundgänge?</h2><label class="f">Dein Name<input type="text" id="setName" placeholder="Vorname Nachname"></label><button class="btn pri" data-act="nameOk">Speichern</button></div>';
   if(!R){h+='<button class="gross-aktion" data-act="neuRg">'+ICON.home+'<span><b>Neuen Rundgang starten</b><small>Gebäude auswählen und Stockwerk für Stockwerk kontrollieren</small></span></button>';
     var L=rgLetzter();if(L)h+='<p class="hint ctr">Letzter Rundgang: '+fDate(L.datum)+' · '+L.geb.length+' Gebäude'+(L.gesendet?' · Berichte gesendet':'')+'</p>'}
   else{var tot=0,done=0;R.geb.forEach(function(g){var gb=geb(g);if(!gb)return;gb.sto.forEach(function(s){tot++;if(R.begangen[key(g,s)])done++})});
-    h+='<div class="card"><div class="rghead"><div><div class="eyebrow">Laufender Rundgang</div><h2 class="h2b">'+fDate(R.datum)+'</h2></div><div class="mono">'+done+' / '+tot+' Stockwerke</div></div><div class="progress"><div class="bar"><i style="width:'+(tot?Math.round(done/tot*100):0)+'%"></i></div></div></div>';
+    h+='<div class="card"><div class="rghead"><div><div class="eyebrow">Laufender Rundgang</div><h2 class="h2b">'+fDate(R.datum)+'</h2></div><div class="mono">'+done+' / '+tot+' Stockwerke</div></div><div class="progress"><div class="bar"><i style="width:'+(tot?Math.round(done/tot*100):0)+'%"></i></div></div>'+werZeile(R)+'</div>';
     h+='<div class="list">'+R.geb.map(function(g){var gb=geb(g);if(!gb)return "";var d=0;gb.sto.forEach(function(s){if(R.begangen[key(g,s)])d++});var o=offene(function(x){return x.geb===g}).length;
       return '<div class="gebrow"><button class="item" data-go="geb" data-g="'+esc(g)+'"><div class="gnr">'+esc(g)+'</div><div class="t"><b>Gebäude '+esc(g)+'</b><span>'+d+' von '+gb.sto.length+' Stockwerken kontrolliert</span></div>'+(o?'<span class="dot gelb">'+o+'</span>':'')+(d===gb.sto.length?'<span class="okh">✓</span>':'')+'<span class="chev">›</span></button><button class="xdel" data-act="gebRaus" data-g="'+esc(g)+'" aria-label="Gebäude '+esc(g)+' aus dem Rundgang entfernen">×</button></div>'}).join("")+'</div>';
     h+='<button class="btn" data-act="gebDazu">+ Weiteres Gebäude in diesen Rundgang</button>';
@@ -625,7 +643,7 @@ function vHome(m){var R=rgAktiv(),st=stats();head("Brandschutz-Rundgang",(SET.ar
   m.innerHTML=h}
 function vGebWahl(m){var R=rgAktiv();head(R?"Gebäude hinzufügen":"Neuer Rundgang","Welche Gebäude kontrollierst du heute?",true);
   var sel=V.sel||[];var list=D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)});
-  m.innerHTML='<div class="gebgrid">'+list.map(function(g){var on=sel.indexOf(g.nr)>=0,dis=R&&R.geb.indexOf(g.nr)>=0,o=offene(function(x){return x.geb===g.nr}).length;
+  m.innerHTML=(R?'':'<div class="card"><h2>Wer macht den Rundgang?</h2>'+werChips(werNeu())+'</div>')+'<div class="gebgrid">'+list.map(function(g){var on=sel.indexOf(g.nr)>=0,dis=R&&R.geb.indexOf(g.nr)>=0,o=offene(function(x){return x.geb===g.nr}).length;
     return '<button class="gebk'+(on?" on":"")+'"'+(dis?" disabled":"")+' data-act="gebToggle" data-g="'+esc(g.nr)+'"><b>'+esc(g.nr)+'</b><small>'+g.sto.length+' Stw.'+(o?' · '+o+' offen':'')+'</small></button>'}).join("")+'</div>'
    +'<button class="btn pri big" data-act="rgStart"'+(sel.length?"":" disabled")+'>'+(R?"Hinzufügen":"Rundgang starten")+(sel.length?' ('+sel.length+')':'')+'</button>'}
 function vGeb(m){var R=rgAktiv(),g=V.g,gb=geb(g);if(!gb){go("home",{},true);return}head("Gebäude "+g,"Stockwerk antippen",true);
@@ -734,11 +752,30 @@ function vBerichte(m){var R=rgAktiv()||rgLetzter();head("Berichte","Pro Gebäude
   if(!R.ende)h+='<button class="btn" data-act="rgEnde">Rundgang abschliessen</button>';
   h+='<div class="card"><h2>Einzelbericht für ein Gebäude</h2><p class="hint">Aktueller Stand eines Gebäudes, auch ohne Rundgang (z. B. für den Kunden).</p><select id="egeb">'+D.gebaeude.map(function(x){return x.nr}).sort(natSort).map(function(x){return '<option>'+esc(x)+'</option>'}).join("")+'</select><button class="btn" data-act="pdfEinzel">PDF erstellen</button></div>';
   m.innerHTML=h}
+/* ---------- Unterschrift des Kontrolleurs ---------- */
+var SIG=null;
+function vSign(m){var R=rgById(V.rg);if(!R){go("rp",{},true);return}head("Unterschrift","Rundgang "+fDate(R.datum),true);var n=R.von||SET.name||"";
+  m.innerHTML='<div class="card"><h2>Unterschrift Kontrolleur</h2><p>Ich bestätige, dass ich den Brandschutz-Rundgang vom <b>'+fDate(R.datum)+'</b> in den Gebäuden <b>'+esc(R.geb.join(", "))+'</b> durchgeführt habe.</p><p class="signname">'+esc(n)+'</p>'
+   +'<div class="signbox"><canvas id="sig"></canvas><span class="signhint">Hier mit dem Finger unterschreiben</span></div>'
+   +'<div class="row"><button class="btn" data-act="sigLeer">Löschen</button><button class="btn pri" data-act="sigOk">Übernehmen ›</button></div>'
+   +'<p class="hint">Die Unterschrift erscheint in jedem Gebäude-Bericht dieses Rundgangs. Nicht '+esc(n)+'? Zurück zur Startseite und dort den Kontrolleur ändern.</p></div>';
+  var c=$("#sig"),box=c.parentNode,w=box.clientWidth,h=Math.round(Math.min(220,Math.max(150,w*.45))),r=Math.min(2,window.devicePixelRatio||1);
+  c.width=w*r;c.height=h*r;c.style.width=w+"px";c.style.height=h+"px";var g=c.getContext("2d");g.scale(r,r);g.fillStyle="#fff";g.fillRect(0,0,w,h);g.lineWidth=2.4;g.lineCap="round";g.lineJoin="round";g.strokeStyle="#14181c";
+  SIG={c:c,len:0,down:false,x:0,y:0};
+  function pos(e){var b=c.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]}
+  c.addEventListener("pointerdown",function(e){e.preventDefault();try{c.setPointerCapture(e.pointerId)}catch(x){}var p=pos(e);SIG.down=true;SIG.x=p[0];SIG.y=p[1];g.beginPath();g.arc(p[0],p[1],1.2,0,7);g.fillStyle="#14181c";g.fill();box.classList.add("hat")});
+  c.addEventListener("pointermove",function(e){if(!SIG.down)return;e.preventDefault();var p=pos(e);g.beginPath();g.moveTo(SIG.x,SIG.y);g.lineTo(p[0],p[1]);g.stroke();SIG.len+=Math.hypot(p[0]-SIG.x,p[1]-SIG.y);SIG.x=p[0];SIG.y=p[1]});
+  ["pointerup","pointercancel"].forEach(function(t){c.addEventListener(t,function(){SIG.down=false})})}
+function signUebernehmen(){var R=rgById(V.rg);if(!R||!SIG)return;if(SIG.len<60){toast("Bitte zuerst unterschreiben",3000);return}
+  var W=600,H=Math.round(W*SIG.c.height/SIG.c.width),k=document.createElement("canvas");k.width=W;k.height=H;var g=k.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);g.drawImage(SIG.c,0,0,W,H);
+  R.sign={data:k.toDataURL("image/jpeg",.85),w:W,h:H,name:R.von||SET.name||"",am:new Date().toISOString()};save();SIG=null;
+  V={v:"rp"};history.replaceState(V,"");berichteErstellen(R,R.geb,true)}
 var PDFS=[];
 function vSenden(m){head("Berichte senden","",true);var R=rgById(V.rg);
-  var h='<div class="card"><h2>Empfänger</h2><dl class="dl"><dt>Übersicht</dt><dd>'+esc(SET.nina||"– fehlt –")+'<br><span class="hint">HTML-Mail mit allen offenen Mängeln aller Gebäude</span></dd><dt>PDFs</dt><dd>'+esc(SET.pdfAn||"– fehlt –")+'<br><span class="hint">ein PDF pro Gebäude zur Ablage</span></dd><dt>Aufgaben</dt><dd>'+(function(){var g=SET.taskMail===false?[]:aufgabenGruppen();return g.length?g.map(function(e){return esc(e.name)+' ('+e.l.length+')'}).join(", ")+'<br><span class="hint">je eine Mail mit den zugewiesenen Mängeln und Foto</span>':'<span class="hint">keine DETEC-Zuweisungen</span>'})()+'</dd><dt>Absender</dt><dd>'+esc(SET.msUser||"noch nicht angemeldet")+'</dd></dl></div>'
+  var h='<div class="card"><h2>Empfänger</h2><dl class="dl"><dt>Übersicht</dt><dd>'+esc(SET.nina||"– fehlt –")+'<br><span class="hint">HTML-Mail mit allen offenen Mängeln aller Gebäude</span></dd><dt>PDFs</dt><dd>'+esc(SET.pdfAn||"– fehlt –")+'<br><span class="hint">ein PDF pro Gebäude zur Ablage</span></dd><dt>Aufgaben</dt><dd>'+(function(){var g=SET.taskMail===false?[]:aufgabenGruppen();return g.length?g.map(function(e){return esc(e.name)+' ('+e.l.length+')'}).join(", ")+'<br><span class="hint">je eine Mail mit den zugewiesenen Mängeln und Foto</span>':'<span class="hint">keine DETEC-Zuweisungen</span>'})()+'</dd><dt>Absender</dt><dd>'+esc(SET.msUser||"noch nicht angemeldet")+(kontoOk()?'':'<br><b class="rottxt">soll sein: '+esc(SET.konto)+'</b>')+'</dd></dl></div>'
+   +(R?'<div class="card"><div class="cardkopf"><h2>Unterschrift</h2>'+(R.sign&&!R.ende?'<button class="linkbtn" data-act="sigNeu">Neu unterschreiben</button>':'')+'</div>'+(R.sign?'<img class="signimg" src="'+R.sign.data+'" alt="Unterschrift"><p class="hint">'+esc(R.sign.name)+' · '+fZeit(new Date(R.sign.am).getTime())+'</p>':'<p class="hint">Dieser Rundgang wurde nicht unterschrieben.</p>')+'</div>':'')
    +(D.versandOffen?'<div class="warnbox">Versand wartet auf Netz bzw. Anmeldung.</div>':'')
-   +'<button class="btn pri big" data-act="senden">'+(SET.msUser?"Jetzt senden ›":"Mit Geschäftskonto anmelden und senden ›")+'</button>'
+   +'<button class="btn pri big" data-act="senden">'+(SET.msUser&&kontoOk()?"Jetzt senden ›":"Mit "+(SET.konto||"Geschäftskonto")+" anmelden und senden ›")+'</button>'
    +'<div class="card"><h2>Erstellte PDFs ('+PDFS.length+')</h2><div class="list">'+PDFS.map(function(f,i){return '<button class="item" data-act="pdfOpen" data-i="'+i+'"><div class="t"><b>'+esc(f.name)+'</b><span>'+Math.round(f.size/1024)+' KB · antippen zum Ansehen</span></div><span class="chev">›</span></button>'}).join("")+'</div></div>';
   if(R&&!R.ende)h+='<button class="btn ok" data-act="rgEnde">Rundgang abschliessen</button>';
   h+='<button class="btn" data-act="teilen">PDFs anders teilen (z. B. WhatsApp)</button>';
@@ -747,12 +784,14 @@ function vSenden(m){head("Berichte senden","",true);var R=rgById(V.rg);
 /* ---------- Mehr ---------- */
 function vMehr(m){head("Mehr","Einstellungen und Sicherung",false);var neu=D.updated>(SET.lastBackup||0);
   m.innerHTML='<div class="card"><h2>Datensicherung</h2><p class="hint">Letzte Sicherung: '+(SET.lastBackup?fZeit(SET.lastBackup):"noch nie")+(neu?' · seither geändert':'')+'</p><button class="btn pri" data-act="backup">Sicherung jetzt</button><button class="btn" data-act="import">Sicherung oder Startpaket einlesen</button></div>'
-  +'<div class="card"><h2>Einstellungen</h2><label class="f">Dein Name (Kontrolleur)<input type="text" data-set="name" value="'+esc(SET.name)+'"></label>'
+  +'<div class="card"><h2>Einstellungen</h2><label class="f">Aktueller Kontrolleur<input type="text" data-set="name" value="'+esc(SET.name)+'"></label>'
+  +'<label class="f">Kontrolleure zur Auswahl beim Start – eine Person pro Zeile<textarea id="prTa" rows="3">'+esc(pruefer().join("\n"))+'</textarea></label>'
   +'<label class="f">Übersicht senden an (mehrere mit Komma trennen)<input type="text" inputmode="email" data-set="nina" value="'+esc(SET.nina)+'"></label>'
   +'<label class="f">PDFs senden an (Ablage)<input type="text" inputmode="email" data-set="pdfAn" value="'+esc(SET.pdfAn)+'"></label>'
+  +'<label class="f">Absender-Konto (mit diesem Konto wird angemeldet und gesendet)<input type="text" inputmode="email" data-set="konto" value="'+esc(SET.konto||"")+'"></label>'
   +'<label class="f">Bezeichnung Areal<input type="text" data-set="areal" value="'+esc(SET.areal)+'"></label>'
   +'<label class="check"><input type="checkbox" data-set="gross"'+(SET.gross!==false?" checked":"")+'> <span>Grosse Knöpfe (Handschuhmodus)</span></label></div>'
-  +'<div class="card"><h2>Microsoft-Konto (Versand)</h2>'+(SET.msUser?'<p>Angemeldet als <b>'+esc(SET.msUser)+'</b></p><button class="btn" data-act="msAbm">Abmelden</button>':'<p class="hint">Die Berichte werden über dein Geschäftskonto gesendet.</p><button class="btn pri" data-act="msLogin"'+(msBereit()?'':' disabled')+'>Mit Geschäftskonto anmelden</button>')
+  +'<div class="card"><h2>Microsoft-Konto (Versand)</h2>'+(SET.msUser?'<p>Angemeldet als <b>'+esc(SET.msUser)+'</b></p>'+(kontoOk()?'':'<div class="warnbox">Gesendet werden soll über <b>'+esc(SET.konto)+'</b>.</div><button class="btn pri" data-act="msWechsel">Abmelden und mit '+esc(SET.konto)+' anmelden</button>')+'<button class="btn" data-act="msAbm">Abmelden</button>':'<p class="hint">Die Berichte werden über dein Geschäftskonto gesendet.</p><button class="btn pri" data-act="msLogin"'+(msBereit()?'':' disabled')+'>Mit '+esc(SET.konto||"Geschäftskonto")+' anmelden</button>')
   +(msBereit()?'':'<p class="hint">Noch nicht eingerichtet: die IT muss die App bei Microsoft registrieren.</p>')
   +'<details class="info"><summary>Einrichtung (nur IT)</summary><label class="f">Anwendungs-ID (Client-ID)<input type="text" data-set="clientId" value="'+esc(SET.clientId)+'"></label><p class="hint">Weiterleitungs-URI: '+esc(msRedirect())+'</p></details></div>'
   +'<div class="card"><h2>Zuständigkeiten</h2><label class="f">Verantwortlich (bleibt immer, auch bei Drittfirmen)<input type="text" data-set="verantw" value="'+esc(verantw())+'"></label>'
@@ -762,8 +801,9 @@ function vMehr(m){head("Mehr","Einstellungen und Sicherung",false);var neu=D.upd
   +'<button class="item" data-go="orte"><div class="t"><b>Gelernte Standorte</b><span>umbenennen oder löschen</span></div><span class="chev">›</span></button></div>'
   +'<div class="card"><h2>Grundlagen</h2><ul class="gl">'+GRUNDLAGEN.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul><p class="hint">Prioritäten und Fristen sind interne Festlegungen von DETEC; die VKF schreibt keine Behebungsfristen vor.</p></div>'
   +'<div class="card"><h2>App-Version</h2><p class="hint">Version '+APP_V.replace("bsr-v","")+' · Daten nur auf diesem Gerät</p><button class="btn" data-act="upd">Nach Update suchen</button></div>';
+  $("#prTa").addEventListener("change",function(){SET.pruefer=this.value.split("\n").map(function(z){return z.trim()}).filter(Boolean);saveSet();toast(SET.pruefer.length+" Kontrolleure gespeichert")});
   $("#teamTa").addEventListener("change",function(){var t=[];this.value.split("\n").forEach(function(z){var a=z.split(/[,;]/).map(function(y){return y.trim()});if(a[0]&&a[1]&&/@/.test(a[1]))t.push([a[0],a[1],a[2]||""])});if(!t.length&&this.value.trim()){toast("Keine gültige Zeile (Name, E-Mail)");return}SET.team=t;saveSet();toast(t.length+" Personen gespeichert")});
-  m.querySelectorAll("[data-set]").forEach(function(i){i.addEventListener("change",function(){var k=i.getAttribute("data-set");SET[k]=i.type==="checkbox"?i.checked:i.value.trim();saveSet();if(k==="gross")document.body.classList.toggle("gross",SET.gross)})})}
+  m.querySelectorAll("[data-set]").forEach(function(i){i.addEventListener("change",function(){var k=i.getAttribute("data-set");SET[k]=i.type==="checkbox"?i.checked:i.value.trim();saveSet();if(k==="gross")document.body.classList.toggle("gross",SET.gross);if(k==="konto")render()})})}
 function vGebVerw(m){head("Gebäude und Stockwerke","Stockwerk antippen = löschen",true);
   m.innerHTML='<p class="hint">Löschen geht nur, wenn dort keine offenen Mängel mehr sind. Gelöschtes kannst du unten 30 Tage lang zurückholen.</p>'
   +D.gebaeude.slice().sort(function(a,b){return natSort(a.nr,b.nr)}).map(function(g){var o=offene(function(x){return x.geb===g.nr}).length;
@@ -827,10 +867,10 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "import":$("#fjson").click();break;
   case "leerStart":var gn=$("#nGeb").value.trim();if(!gn){toast("Bitte Gebäudenummer eingeben");break}D=leer();D.gebaeude.push({nr:gn,sto:["EG"]});SET.areal=$("#nAreal").value.trim();saveSet();save();go("home",{},true);break;
   case "nameOk":var nmv=$("#setName").value.trim();if(!nmv){toast("Bitte Namen eintragen");break}SET.name=nmv;saveSet();render();break;
-  case "neuRg":if(!SET.name){toast("Bitte zuerst deinen Namen eintragen");$("#setName").focus();break}go("gebwahl",{sel:[]});break;
+  case "neuRg":if(!SET.name&&!pruefer().length){toast("Bitte zuerst deinen Namen eintragen");$("#setName").focus();break}go("gebwahl",{sel:[]});break;
   case "gebDazu":go("gebwahl",{sel:[]});break;
   case "gebToggle":var g=b.getAttribute("data-g"),s=V.sel||(V.sel=[]),i=s.indexOf(g);if(i<0)s.push(g);else s.splice(i,1);history.replaceState(V,"");render();break;
-  case "rgStart":if(R){V.sel.forEach(function(g){if(R.geb.indexOf(g)<0)R.geb.push(g)})}else{D.rundgaenge.push({id:uid(),datum:todayIso(),start:Date.now(),ende:0,von:SET.name||"",geb:V.sel.slice().sort(natSort),begangen:{},checks:{},gesendet:0})}
+  case "rgStart":if(!R){var wst=werNeu();if(!wst){toast("Bitte zuerst wählen, wer den Rundgang macht",3500);window.scrollTo(0,0);break}SET.name=wst;saveSet()}if(R){V.sel.forEach(function(g){if(R.geb.indexOf(g)<0)R.geb.push(g)})}else{D.rundgaenge.push({id:uid(),datum:todayIso(),start:Date.now(),ende:0,von:SET.name||"",geb:V.sel.slice().sort(natSort),begangen:{},checks:{},gesendet:0})}
     save();wake();if(V.sel.length===1){history.replaceState({v:"home"},"");go("geb",{g:V.sel[0]})}else go("home",{},true);break;
   case "stoDazu":var ns=prompt("Neues Stockwerk für Gebäude "+b.getAttribute("data-g")+" (z. B. 2.OG, EG, 1.UG):");if(ns&&ns.trim()){var gb=geb(b.getAttribute("data-g"));ns=ns.trim().replace(/\s+/g,"");if(gb.sto.indexOf(ns)<0){gb.sto.push(ns);save();render()}}break;
   case "gebNeu":var nn=prompt("Gebäudenummer:");if(nn&&nn.trim()&&!geb(nn.trim())){D.gebaeude.push({nr:nn.trim(),sto:["EG"]});save();render()}break;
@@ -857,7 +897,14 @@ $("#main").addEventListener("click",function(e){var b=e.target.closest("[data-ac
   case "bearb":go("erf",{id:x.id});break;
   case "wiederOffen":if(confirm("Mangel wieder öffnen?")){x.status="offen";x.behobenAm="";x.behobenRg="";save();render()}break;
   case "mf":V.f=b.getAttribute("data-v");history.replaceState(V,"");render();break;
-  case "pdfAlle":var RR=rgAktiv()||rgLetzter();berichteErstellen(RR,RR.geb,true);break;
+  case "pdfAlle":var RR=rgAktiv()||rgLetzter();if(RR&&!RR.ende&&!RR.sign){if(!RR.von){toast("Bitte zuerst auf der Startseite wählen, wer den Rundgang macht",4000);break}go("sign",{rg:RR.id});break}berichteErstellen(RR,RR.geb,true);break;
+  case "sigLeer":render();break;
+  case "sigOk":signUebernehmen();break;
+  case "sigNeu":var RS=rgById(V.rg);if(RS&&!RS.ende){delete RS.sign;save();go("sign",{rg:RS.id},true)}break;
+  case "werEdit":V.werEdit=!V.werEdit;render();break;
+  case "werSet":werSetzen(b.getAttribute("data-v"));break;
+  case "werAndere":var wn=prompt("Wer macht den Rundgang? (Vorname Nachname)");if(wn&&wn.trim())werSetzen(wn.trim());break;
+  case "msWechsel":msAbmelden().then(function(){msLogin("")});break;
   case "pdfEinzel":berichteErstellen(null,[$("#egeb").value],false);break;
   case "pdfOpen":var f=PDFS[+b.getAttribute("data-i")];if(f)oeffnen(f);break;
   case "senden":versandStarten(V.rg);break;
@@ -890,13 +937,13 @@ $("#fgal").addEventListener("change",function(){fotoRein(this.files);this.value=
 
 /* ---------- Sicherung / Import ---------- */
 function sicherung(){flushSave().then(function(){return dall("photos")}).then(function(ph){var fotos={};ph.forEach(function(p){fotos[p.id]={data:p.data,w:p.w,h:p.h}});
-  var obj={typ:"bsr-sicherung",version:1,erstellt:new Date().toISOString(),app:APP_V,set:{areal:SET.areal,nina:SET.nina,pdfAn:SET.pdfAn,clientId:SET.clientId,team:SET.team,verantw:SET.verantw},daten:D,fotos:fotos};
+  var obj={typ:"bsr-sicherung",version:1,erstellt:new Date().toISOString(),app:APP_V,set:{areal:SET.areal,nina:SET.nina,pdfAn:SET.pdfAn,clientId:SET.clientId,team:SET.team,verantw:SET.verantw,pruefer:SET.pruefer,konto:SET.konto},daten:D,fotos:fotos};
   var name="Sicherung_Brandschutzrundgang_"+todayIso()+".json",blob=new Blob([JSON.stringify(obj)],{type:"application/json"}),file=new File([blob],name,{type:"application/json"});
   var fertig=function(){SET.lastBackup=Date.now();saveSet();render();toast("Sicherung erstellt")};
   if(navigator.canShare&&navigator.canShare({files:[file]}))navigator.share({files:[file],title:name}).then(fertig).catch(function(err){if(err&&err.name==="AbortError")return;download(blob,name);fertig()});else{download(blob,name);fertig()}})}
 function download(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},4000)}
 $("#fjson").addEventListener("change",function(){var f=this.files[0];this.value="";if(!f)return;var rd=new FileReader();rd.onload=function(){var o;try{o=JSON.parse(rd.result)}catch(e){toast("Datei ist keine gültige Sicherung");return}einlesen(o)};rd.readAsText(f)});
-function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o.team.filter(function(t){return t&&t[0]&&/@/.test(t[1]||"")});if(o.verantw)SET.verantw=o.verantw;saveSet();toast(SET.team.length+" Personen fürs DETEC-Team eingelesen",3500);render();return}
+function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o.team.filter(function(t){return t&&t[0]&&/@/.test(t[1]||"")});if(o.verantw)SET.verantw=o.verantw;if(Array.isArray(o.pruefer))SET.pruefer=o.pruefer.filter(Boolean);if(o.konto)SET.konto=o.konto;saveSet();toast(SET.team.length+" Personen fürs DETEC-Team eingelesen"+(o.konto?" · Absender "+o.konto:""),4500);render();return}
   if(!o||o.typ!=="bsr-sicherung"||!o.daten){toast("Datei ist keine Sicherung dieser App");return}
   var leerJetzt=!D||!D.gebaeude.length,n=o.daten;
   if(!leerJetzt&&!confirm("Daten zusammenführen? Bestehende Einträge bleiben erhalten, fehlende werden ergänzt."))return;
@@ -907,7 +954,7 @@ function einlesen(o){if(o&&o.typ==="bsr-team"&&Array.isArray(o.team)){SET.team=o
       Object.keys(n.orte||{}).forEach(function(k){n.orte[k].forEach(function(o2){var p2=k.split("|");lerneOrt(p2[0],p2[1],o2)})});
       n.maengel.forEach(function(m){var e=mById(m.id);if(!e){m.nr=D.seq++;D.maengel.push(m)}else{(m.fotos||[]).forEach(function(f){if(e.fotos.indexOf(f)<0)e.fotos.push(f)})}});
       (n.rundgaenge||[]).forEach(function(r){if(!rgById(r.id))D.rundgaenge.push(r)})}
-    if(o.set){if(o.set.areal&&!SET.areal)SET.areal=o.set.areal;if(o.set.areal&&leerJetzt)SET.areal=o.set.areal;["nina","pdfAn","clientId"].forEach(function(k){if(o.set[k]&&!SET[k])SET[k]=o.set[k]});if(o.set.team&&o.set.team.length)SET.team=o.set.team;if(o.set.verantw)SET.verantw=o.set.verantw;saveSet()}
+    if(o.set){if(o.set.areal&&!SET.areal)SET.areal=o.set.areal;if(o.set.areal&&leerJetzt)SET.areal=o.set.areal;["nina","pdfAn","clientId"].forEach(function(k){if(o.set[k]&&!SET[k])SET[k]=o.set[k]});if(o.set.team&&o.set.team.length)SET.team=o.set.team;if(o.set.verantw)SET.verantw=o.set.verantw;if(o.set.pruefer&&o.set.pruefer.length&&!pruefer().length)SET.pruefer=o.set.pruefer;if(o.set.konto&&!SET.konto)SET.konto=o.set.konto;saveSet()}
     save();PH.clear();toast(ids.length+" Fotos und "+n.maengel.length+" Mängel eingelesen",3500);go("home",{},true)})
   .catch(function(e){errBanner("Einlesen fehlgeschlagen: "+(e&&e.message||e))})}
 
@@ -994,8 +1041,11 @@ function pdfGebaeude(R,g){var gb=geb(g)||{sto:[]},jetzt=new Date(),datum=R?R.dat
   if(beh.length){p=p.then(function(){o.h2((offen.length?"4":"3")+". Im Rundgang behobene Mängel");o.tabelle([{t:"Nr.",w:15},{t:"Stockwerk",w:18},{t:"Standort",w:36},{t:"Feststellung",w:71},{t:"Behoben",w:40}],
       beh.map(function(x){return [mNr(x.nr),x.sto,x.ort||"–",mText(x),fDate(x.behobenAm)+(x.behobenBem?" – "+x.behobenBem:"")]}))});
     beh.forEach(function(x){if((x.fotosNach||[]).length)p=p.then(function(){return mangelBlock(o,x,"fotosNach")})})}
-  return p.then(function(){o.platz(30);o.y+=8;var d=o.d;d.setDrawColor.apply(d,INK);d.setLineWidth(.3);d.line(o.L,o.y+12,o.L+75,o.y+12);d.line(o.L+95,o.y+12,o.R,o.y+12);
-    d.setFont("helvetica","normal");d.setFontSize(8.5);d.setTextColor.apply(d,GRAU);d.text("Kontrolliert: "+((R&&R.von)||SET.name||"")+", "+fDate(datum),o.L,o.y+16);d.text("Visum Sicherheitsbeauftragter Brandschutz",o.L+95,o.y+16);o.y+=20;
+  return p.then(function(){var sg=R&&R.sign&&R.sign.data?R.sign:null;o.platz(sg?46:30);o.y+=sg?20:8;var d=o.d;
+    if(sg){var sh=22,sw=sh*(sg.w||600)/(sg.h||270);if(sw>70){sw=70;sh=sw*(sg.h||270)/(sg.w||600)}try{d.addImage(sg.data,"JPEG",o.L+2,o.y+11.6-sh,sw,sh)}catch(e){}}
+    d.setDrawColor.apply(d,INK);d.setLineWidth(.3);d.line(o.L,o.y+12,o.L+75,o.y+12);d.line(o.L+95,o.y+12,o.R,o.y+12);
+    d.setFont("helvetica","normal");d.setFontSize(8.5);d.setTextColor.apply(d,GRAU);d.text("Kontrolliert: "+((R&&R.von)||SET.name||"")+", "+fDate(datum),o.L,o.y+16);d.text("Visum Sicherheitsbeauftragter Brandschutz",o.L+95,o.y+16);
+    if(sg){d.setFontSize(7);d.text("Auf dem Gerät unterschrieben am "+fZeit(new Date(sg.am).getTime())+" Uhr",o.L,o.y+19.6);o.y+=4}o.y+=20;
     o.txt("Prioritäten und Fristen sind interne Festlegungen von DETEC Facility Services. Die VKF-Brandschutzvorschriften verlangen, dass Flucht- und Rettungswege jederzeit frei sind und Brandschutzeinrichtungen jederzeit betriebsbereit gehalten werden (VKF 12-15 Ziff. 2).",7.5,"normal",GRAU);
     o.fuesse();return {name:"Brandschutzrundgang_Geb_"+g+"_"+datum+".pdf",blob:o.d.output("blob")}})}
 function mangelBlock(o,x,feld){var ids=(x[feld]||[]).slice(0,4);return Promise.all(ids.map(pdfFoto)).then(function(fs){fs=fs.filter(Boolean);var d=o.d,p=punkt(x.code);
@@ -1063,7 +1113,7 @@ function msLogin(weiter){if(!msBereit()){toast("Microsoft-Versand ist noch nicht
   var v=zufall(48),st=zufall(16);crypto.subtle.digest("SHA-256",new TextEncoder().encode(v)).then(function(h){
     localStorage.setItem("bsr_pkce",JSON.stringify({v:v,st:st,weiter:weiter||""}));
     var q={client_id:msCid(),response_type:"code",redirect_uri:msRedirect(),response_mode:"query",scope:MS.scope,state:st,code_challenge:b64url(h),code_challenge_method:"S256",prompt:"select_account"};
-    if(SET.msUser)q.login_hint=SET.msUser;
+    if(SET.konto||SET.msUser)q.login_hint=SET.konto||SET.msUser;
     location.href="https://login.microsoftonline.com/"+MS.tenant+"/oauth2/v2.0/authorize?"+new URLSearchParams(q)})}
 function msToken(form){form.client_id=msCid();form.scope=MS.scope;
   return fetch("https://login.microsoftonline.com/"+MS.tenant+"/oauth2/v2.0/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(form)})
@@ -1076,7 +1126,7 @@ function msRueckkehr(){var u=new URL(location.href),code=u.searchParams.get("cod
   if(err)return Promise.reject(new Error(u.searchParams.get("error_description")||err));
   if(!p.v||p.st!==st)return Promise.reject(new Error("Anmeldung ungültig, bitte nochmals"));
   return msToken({grant_type:"authorization_code",code:code,redirect_uri:msRedirect(),code_verifier:p.v}).then(function(){return graph("GET","/me")})
-   .then(function(me){SET.msUser=me.userPrincipalName||me.mail||"";SET.msName=me.displayName||"";if(!SET.name&&me.displayName)SET.name=me.displayName;saveSet();return p.weiter})}
+   .then(function(me){SET.msUser=me.userPrincipalName||me.mail||"";SET.msName=me.displayName||"";if(!SET.name&&me.displayName&&!pruefer().length&&!SET.konto)SET.name=me.displayName;saveSet();return p.weiter})}
 function msGueltig(){return dget("meta","ms").then(function(r){var t=r&&r.v;if(!t)return null;if(t.exp>Date.now())return t.a;
   if(!t.r)return null;return msToken({grant_type:"refresh_token",refresh_token:t.r}).then(function(n){return n.a}).catch(function(){return null})})}
 function msAbmelden(){return ddel("meta","ms").then(function(){SET.msUser="";SET.msName="";saveSet()})}
@@ -1133,6 +1183,7 @@ function versandStarten(rgId){var R=rgById(rgId);
   if(!SET.nina||!SET.pdfAn){toast("Bitte unter «Mehr» die Empfänger eintragen",4000);go("me");return}
   if(!navigator.onLine){D.versandOffen=rgId||"-";save();toast("Kein Netz – die Berichte werden automatisch gesendet, sobald du wieder Empfang hast",5000);render();return}
   if(!msBereit()){toast("Microsoft-Versand noch nicht eingerichtet",4000);return}
+  if(!kontoOk()){if(confirm("Angemeldet ist "+SET.msUser+".\n\nDie Berichte sollen aber von "+SET.konto+" gesendet werden.\n\nJetzt abmelden und mit "+SET.konto+" anmelden?")){D.versandOffen=rgId||"-";save();msAbmelden().then(function(){msLogin("senden")})}return}
   var ov=$("#busy");ov.hidden=false;ov.querySelector("span").textContent="Wird gesendet …";
   var titel="Brandschutz-Rundgang "+(SET.areal||"")+" "+fDate(R?R.datum:todayIso());
   var p=PDFS.length?Promise.resolve():neuErstellen(R);
@@ -1159,7 +1210,7 @@ function aufgabenMail(R,e){var fotos=[],summe=0,p=Promise.resolve();
          +'<br>Gebäude <b>'+esc(x.geb)+'</b> · '+esc(x.sto)+' · '+esc(x.ort||"–")
          +'<br>Priorität <b style="color:'+farbe[x.prio]+'">'+(PRIO[x.prio]||PRIO.m).l+'</b> · Frist '+(ueberfaellig(x)?'<b style="color:#b3122c">'+fristLang(x)+'</b>':fristLang(x))
          +(x.bem?'<br><i style="color:#56687a">'+esc(x.bem)+'</i>':'')+'</td></tr>'}).join("")+'</table>'
-     +'<p>Wenn ein Mangel behoben ist: bitte kurz auf diese Mail antworten, am besten mit einem Foto danach. '+esc(R&&R.von||SET.name||"Der Hauswart")+' trägt ihn dann in der App als behoben ein.</p>'
+     +'<p>Wenn ein Mangel behoben ist: bitte kurz auf diese Mail antworten, am besten mit einem Foto danach. Die '+esc(verantw())+' trägt ihn dann in der App als behoben ein.</p>'
      +'<p style="font-size:12px;color:#56687a">Automatisch erstellt von der Brandschutz-Rundgang-App (DETEC Facility Services). Fristen sind interne Festlegungen von DETEC.</p><p>'+esc(SET.name||"")+'</p></div>';
     var att=fotos.map(function(f){return {"@odata.type":"#microsoft.graph.fileAttachment",name:mNr((mById(f.id)||{}).nr||0)+".jpg",contentType:"image/jpeg",contentBytes:f.b,isInline:true,contentId:f.cid}});
     var titel="Brandschutz-Rundgang "+fDate(R?R.datum:todayIso())+" – deine Aufgaben ("+e.l.length+")";
